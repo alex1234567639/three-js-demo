@@ -1,0 +1,41 @@
+import {
+  createRouter,
+  createWebHistory,
+  RouteRecordRaw,
+  RouteLocationNormalized,
+} from "vue-router";
+
+const routes: Array<RouteRecordRaw> = [
+  {
+    path: "/",
+    name: "Home",
+    component: () => import("../views/index.vue"),
+  },
+  {
+    path: "/import",
+    name: "Import",
+    component: () => import("../views/import.vue"),
+  },
+  {
+    path: "/chess",
+    name: "Chess",
+    component: () => import("../views/chess.vue"),
+  },
+  {
+    path: "/:catchAll(.*)",
+    redirect: "/",
+  },
+];
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+});
+
+router.afterEach(
+  (to: RouteLocationNormalized, from: RouteLocationNormalized) => {
+    window.scrollTo(0, 0);
+  }
+);
+
+export default router;
