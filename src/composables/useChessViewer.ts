@@ -6,9 +6,12 @@ import {
   alignPiecesToGrid,
   buildBoardGrid,
   type BoardGrid,
+  type GameMode,
   useChessDrag,
 } from "./useChessDrag";
 import { clearMoveHighlights } from "./useChessBoardHighlights";
+import type { AiDifficulty } from "@/utils/chessAi";
+import type { Color } from "@/utils/chessEngine";
 
 export interface ChessViewerOptions {
   modelUrl: string;
@@ -30,11 +33,16 @@ export function useChessViewer(
   let animationId = 0;
   let resizeObserver: ResizeObserver | null = null;
 
+  const gameMode = ref<GameMode>("pvp");
+  const playerColor = ref<Color>("w");
+  const aiDifficulty = ref<AiDifficulty>(2);
+
   const {
     selectedPiece,
     statusText,
     currentTurn,
     isGameOver,
+    isAiThinking,
     pendingPromotion,
     promotionOptions,
     selectPromotion,
@@ -43,6 +51,7 @@ export function useChessViewer(
     captureInitialPositions,
     initGameState,
     resetGame,
+    cancelAiMove,
     bindEvents,
     unbindEvents,
   } = useChessDrag(
@@ -50,7 +59,12 @@ export function useChessViewer(
     () => model,
     () => camera,
     () => controls,
-    () => boardGrid
+    () => boardGrid,
+    {
+      mode: gameMode,
+      playerColor,
+      aiDifficulty,
+    }
   );
 
   const setupLights = (targetScene: THREE.Scene) => {
@@ -184,6 +198,7 @@ export function useChessViewer(
   const dispose = () => {
     cancelAnimationFrame(animationId);
     resizeObserver?.disconnect();
+    cancelAiMove();
     unbindEvents();
     if (model) clearMoveHighlights(model);
     controls?.dispose();
@@ -215,6 +230,10 @@ export function useChessViewer(
     statusText,
     currentTurn,
     isGameOver,
+    isAiThinking,
+    gameMode,
+    playerColor,
+    aiDifficulty,
     pendingPromotion,
     promotionOptions,
     selectPromotion,

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useChessViewer } from "../composables/useChessViewer";
+import type { AiDifficulty } from "@/utils/chessAi";
+import type { Color } from "@/utils/chessEngine";
 
 const props = withDefaults(
   defineProps<{
@@ -18,6 +20,10 @@ const {
   statusText,
   currentTurn,
   isGameOver,
+  isAiThinking,
+  gameMode,
+  playerColor,
+  aiDifficulty,
   pendingPromotion,
   promotionOptions,
   selectPromotion,
@@ -28,6 +34,23 @@ const {
 } = useChessViewer(containerRef, {
   modelUrl: props.modelUrl,
 });
+
+const onGameModeChange = (mode: "pvp" | "ai") => {
+  gameMode.value = mode;
+  resetGame();
+};
+
+const onPlayerColorChange = (color: Color) => {
+  playerColor.value = color;
+  resetGame();
+};
+
+const onDifficultyChange = (event: Event) => {
+  aiDifficulty.value = Number(
+    (event.target as HTMLSelectElement).value
+  ) as AiDifficulty;
+  resetGame();
+};
 
 onMounted(() => {
   init();
@@ -51,8 +74,57 @@ onBeforeUnmount(() => {
 
     <div class="chess-viewer__hud">
       <div class="chess-viewer__title">西洋棋</div>
+
+      <div class="chess-viewer__mode">
+        <button
+          type="button"
+          class="chess-viewer__mode-btn"
+          :class="{ 'chess-viewer__mode-btn--active': gameMode === 'pvp' }"
+          :disabled="isLoading || !!loadError || isAiThinking"
+          @click="onGameModeChange('pvp')"
+        >
+          雙人對弈
+        </button>
+        <button
+          type="button"
+          class="chess-viewer__mode-btn"
+          :class="{ 'chess-viewer__mode-btn--active': gameMode === 'ai' }"
+          :disabled="isLoading || !!loadError || isAiThinking"
+          @click="onGameModeChange('ai')"
+        >
+          人機對弈
+        </button>
+      </div>
+
+      <div v-if="gameMode === 'ai'" class="chess-viewer__ai-settings">
+        <label class="chess-viewer__field">
+          <span>執棋</span>
+          <select
+            :value="playerColor"
+            :disabled="isLoading || !!loadError || isAiThinking"
+            @change="onPlayerColorChange(($event.target as HTMLSelectElement).value as Color)"
+          >
+            <option value="w">白方（先手）</option>
+            <option value="b">黑方（後手）</option>
+          </select>
+        </label>
+        <label class="chess-viewer__field">
+          <span>難度</span>
+          <select
+            :value="aiDifficulty"
+            :disabled="isLoading || !!loadError || isAiThinking"
+            @change="onDifficultyChange"
+          >
+            <option :value="1">簡單</option>
+            <option :value="2">普通</option>
+            <option :value="3">困難</option>
+          </select>
+        </label>
+      </div>
+
       <div class="chess-viewer__turn">
         目前回合：{{ currentTurn === "w" ? "白方" : "黑方" }}
+        <span v-if="isAiThinking" class="chess-viewer__thinking">（AI 思考中）</span>
       </div>
       <div v-if="selectedPiece" class="chess-viewer__selected">
         選取：{{ selectedPiece }}
@@ -62,7 +134,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         class="chess-viewer__reset-btn"
-        :disabled="isLoading || !!loadError"
+        :disabled="isLoading || !!loadError || isAiThinking"
         @click="resetGame"
       >
         重新開始
@@ -179,10 +251,74 @@ onBeforeUnmount(() => {
   letter-spacing: 0.06em;
 }
 
+.chess-viewer__mode {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.chess-viewer__mode-btn {
+  flex: 1;
+  padding: 7px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.chess-viewer__mode-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.chess-viewer__mode-btn--active {
+  border-color: rgba(201, 169, 110, 0.55);
+  background: rgba(201, 169, 110, 0.18);
+  color: #e8d2a6;
+}
+
+.chess-viewer__mode-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.chess-viewer__ai-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.chess-viewer__field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.chess-viewer__field select {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-size: 12px;
+}
+
 .chess-viewer__turn {
-  margin-top: 8px;
+  margin-top: 10px;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.85);
+}
+
+.chess-viewer__thinking {
+  color: #88bbff;
 }
 
 .chess-viewer__selected {

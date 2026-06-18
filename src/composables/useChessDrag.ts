@@ -27,6 +27,19 @@ import {
   applyPromotionVisual,
   resetAllPromotionVisuals,
 } from "@/utils/chessPromotionVisual";
+import {
+  AI_DEPTH_BY_DIFFICULTY,
+  findBestMove,
+  type AiDifficulty,
+} from "@/utils/chessAi";
+
+export type GameMode = "pvp" | "ai";
+
+export interface ChessGameOptions {
+  mode: Ref<GameMode>;
+  playerColor: Ref<Color>;
+  aiDifficulty: Ref<AiDifficulty>;
+}
 
 const BOARD_NAME = "Chessboard";
 const CAPTURE_TRAY_GAP = 0.07;
@@ -318,12 +331,14 @@ export function useChessDrag(
   getModel: () => THREE.Object3D | null,
   getCamera: () => THREE.PerspectiveCamera | null,
   getControls: () => OrbitControls | null,
-  getGrid: () => BoardGrid | null
+  getGrid: () => BoardGrid | null,
+  gameOptions: ChessGameOptions
 ) {
   const selectedPiece = ref<string | null>(null);
   const statusText = ref("輪到白方");
   const currentTurn = ref<Color>("w");
   const isGameOver = ref(false);
+  const isAiThinking = ref(false);
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -353,6 +368,90 @@ export function useChessDrag(
   let draggedPiece: THREE.Object3D | null = null;
   let dragFromSquare: { file: number; rank: number } | null = null;
   let controlsEnabled = true;
+  let aiMoveTimer = 0;
+
+  const shouldAiPlay = () => {
+    if (gameOptions.mode.value !== "ai") return false;
+    if (isGameOver.value || pendingPromotion.value) return false;
+    return chessState?.turn !== gameOptions.playerColor.value;
+  };
+
+  const isHumanTurn = () => {
+    if (gameOptions.mode.value === "pvp") return !isGameOver.value;
+    if (isGameOver.value || isAiThinking.value) return false;
+    return chessState?.turn === gameOptions.playerColor.value;
+  };
+
+  const isAiTurn = () => shouldAiPlay() && !isAiThinking.value;
+
+  const resolveMoveForExecution = (
+    state: ChessState,
+    move: Move
+  ): Move | null => {
+    const candidates = findLegalMovesToSquare(state, move.from, move.to);
+    if (!candidates.length) return null;
+    return (
+      candidates.find((item) => item.promotion === move.promotion) ??
+      candidates.find((item) => item.promotion === "q") ??
+      candidates[0]
+    );
+  };
+
+  const executeMoveByState = (move: Move) => {
+    const model = getModel();
+    if (!model || !chessState) return false;
+
+    const pieceId = chessState.board[move.from.rank][move.from.file]?.id;
+    if (!pieceId) return false;
+
+    const piece = model.getObjectByName(pieceId);
+    const resolved = resolveMoveForExecution(chessState, move);
+    if (!piece || !resolved) return false;
+
+    executeMove(piece, resolved);
+    return true;
+  };
+
+  const scheduleAiMove = () => {
+    if (!shouldAiPlay() || !chessState) return;
+
+    isAiThinking.value = true;
+    statusText.value = "AI 思考中…";
+    window.clearTimeout(aiMoveTimer);
+
+    aiMoveTimer = window.setTimeout(() => {
+      try {
+        if (!chessState || !shouldAiPlay()) {
+          statusText.value = chessState
+            ? `輪到${colorLabel(chessState.turn)}`
+            : "輪到白方";
+          return;
+        }
+
+        const depth = AI_DEPTH_BY_DIFFICULTY[gameOptions.aiDifficulty.value];
+        const move = findBestMove(chessState, depth);
+
+        if (!move) {
+          statusText.value = `輪到${colorLabel(chessState.turn)}`;
+          return;
+        }
+
+        const executed = executeMoveByState(move);
+        if (!executed) {
+          statusText.value = "AI 走棋失敗";
+        }
+      } catch (error) {
+        console.error("AI move failed:", error);
+        statusText.value = "AI 走棋失敗";
+      } finally {
+        isAiThinking.value = false;
+      }
+    }, 350);
+  };
+
+  const afterTurnChange = () => {
+    scheduleAiMove();
+  };
 
   const syncChessStateFromOccupancy = () => {
     chessState = createInitialState(occupancy);
@@ -377,6 +476,8 @@ export function useChessDrag(
     capturedByWhite.value = [];
     capturedByBlack.value = [];
     pendingPromotion.value = null;
+    isAiThinking.value = false;
+    window.clearTimeout(aiMoveTimer);
     clearMoveHighlights(model);
     resetAllPromotionVisuals(model);
 
@@ -388,6 +489,7 @@ export function useChessDrag(
     syncOccupancy();
     syncChessStateFromOccupancy();
     statusText.value = `輪到${colorLabel(currentTurn.value)}`;
+    afterTurnChange();
   };
 
   const syncOccupancy = () => {
@@ -527,6 +629,7 @@ export function useChessDrag(
       isStalemate(chessState, chessState.turn);
 
     clearMoveHighlights(model);
+    afterTurnChange();
   };
 
   const clearSelectionHighlights = () => {
@@ -558,6 +661,7 @@ export function useChessDrag(
     pendingPromotion.value = null;
     executeMove(piece, move);
     selectedPiece.value = null;
+    // afterTurnChange is called inside executeMove
   };
 
   const cancelPromotion = () => {
@@ -580,7 +684,15 @@ export function useChessDrag(
   };
 
   const onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 || isGameOver.value || pendingPromotion.value) return;
+    if (
+      event.button !== 0 ||
+      isGameOver.value ||
+      pendingPromotion.value ||
+      isAiThinking.value ||
+      !isHumanTurn()
+    ) {
+      return;
+    }
 
     const grid = getGrid();
     const piece = pickPiece(event.clientX, event.clientY);
@@ -705,6 +817,7 @@ export function useChessDrag(
 
     executeMove(piece, candidateMoves[0]);
     selectedPiece.value = null;
+    // afterTurnChange is called inside executeMove
   };
 
   const bindEvents = () => {
@@ -731,6 +844,12 @@ export function useChessDrag(
     syncOccupancy();
     syncChessStateFromOccupancy();
     statusText.value = `輪到${colorLabel(currentTurn.value)}`;
+    afterTurnChange();
+  };
+
+  const cancelAiMove = () => {
+    window.clearTimeout(aiMoveTimer);
+    isAiThinking.value = false;
   };
 
   return {
@@ -738,6 +857,7 @@ export function useChessDrag(
     statusText,
     currentTurn,
     isGameOver,
+    isAiThinking,
     capturedByWhite,
     capturedByBlack,
     pendingPromotion,
@@ -748,6 +868,7 @@ export function useChessDrag(
     captureInitialPositions,
     initGameState,
     resetGame,
+    cancelAiMove,
     bindEvents,
     unbindEvents,
   };
