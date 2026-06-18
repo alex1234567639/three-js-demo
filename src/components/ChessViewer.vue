@@ -11,10 +11,23 @@ const props = withDefaults(
 );
 
 const containerRef = ref<HTMLElement | null>(null);
-const { isLoading, loadError, selectedPiece, statusText, resetGame, init, dispose } =
-  useChessViewer(containerRef, {
-    modelUrl: props.modelUrl,
-  });
+const {
+  isLoading,
+  loadError,
+  selectedPiece,
+  statusText,
+  currentTurn,
+  isGameOver,
+  pendingPromotion,
+  promotionOptions,
+  selectPromotion,
+  cancelPromotion,
+  resetGame,
+  init,
+  dispose,
+} = useChessViewer(containerRef, {
+  modelUrl: props.modelUrl,
+});
 
 onMounted(() => {
   init();
@@ -38,10 +51,14 @@ onBeforeUnmount(() => {
 
     <div class="chess-viewer__hud">
       <div class="chess-viewer__title">西洋棋</div>
+      <div class="chess-viewer__turn">
+        目前回合：{{ currentTurn === "w" ? "白方" : "黑方" }}
+      </div>
       <div v-if="selectedPiece" class="chess-viewer__selected">
         選取：{{ selectedPiece }}
       </div>
       <div class="chess-viewer__status">{{ statusText }}</div>
+      <div v-if="isGameOver" class="chess-viewer__game-over">對局結束</div>
       <button
         type="button"
         class="chess-viewer__reset-btn"
@@ -52,8 +69,31 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
+    <div v-if="pendingPromotion" class="chess-viewer__promotion">
+      <div class="chess-viewer__promotion-title">兵升變</div>
+      <p class="chess-viewer__promotion-desc">請選擇要升變的棋子</p>
+      <div class="chess-viewer__promotion-options">
+        <button
+          v-for="option in promotionOptions"
+          :key="option.type"
+          type="button"
+          class="chess-viewer__promotion-btn"
+          @click="selectPromotion(option.type)"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+      <button
+        type="button"
+        class="chess-viewer__promotion-cancel"
+        @click="cancelPromotion"
+      >
+        取消
+      </button>
+    </div>
+
     <div class="chess-viewer__hint">
-      拖曳棋子移動 · 可將被吃棋子移至棋盤外 · 空白處拖曳環視 360° · 滾輪縮放
+      拖曳己方棋子走棋 · 綠色圓點為可走格、橘色為可吃子 · 空白處拖曳環視 360°
     </div>
   </div>
 </template>
@@ -139,8 +179,14 @@ onBeforeUnmount(() => {
   letter-spacing: 0.06em;
 }
 
-.chess-viewer__selected {
+.chess-viewer__turn {
   margin-top: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.chess-viewer__selected {
+  margin-top: 6px;
   font-size: 13px;
   color: #c9a96e;
 }
@@ -149,6 +195,13 @@ onBeforeUnmount(() => {
   margin-top: 4px;
   font-size: 12px;
   color: rgba(255, 255, 255, 0.65);
+}
+
+.chess-viewer__game-over {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #ff9f7a;
 }
 
 .chess-viewer__reset-btn {
@@ -172,6 +225,73 @@ onBeforeUnmount(() => {
 .chess-viewer__reset-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.chess-viewer__promotion {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 220px;
+  padding: 20px 24px;
+  border: 1px solid rgba(201, 169, 110, 0.5);
+  border-radius: 14px;
+  background: rgba(10, 10, 20, 0.92);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  transform: translate(-50%, -50%);
+}
+
+.chess-viewer__promotion-title {
+  font-size: 16px;
+  font-weight: 500;
+  color: #e8d2a6;
+}
+
+.chess-viewer__promotion-desc {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.chess-viewer__promotion-options {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+.chess-viewer__promotion-btn {
+  padding: 10px 12px;
+  border: 1px solid rgba(201, 169, 110, 0.45);
+  border-radius: 8px;
+  background: rgba(201, 169, 110, 0.15);
+  color: #e8d2a6;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.chess-viewer__promotion-btn:hover {
+  background: rgba(201, 169, 110, 0.28);
+  border-color: rgba(201, 169, 110, 0.75);
+}
+
+.chess-viewer__promotion-cancel {
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chess-viewer__promotion-cancel:hover {
+  color: #fff;
 }
 
 .chess-viewer__hint {

@@ -8,6 +8,7 @@ import {
   type BoardGrid,
   useChessDrag,
 } from "./useChessDrag";
+import { clearMoveHighlights } from "./useChessBoardHighlights";
 
 export interface ChessViewerOptions {
   modelUrl: string;
@@ -32,8 +33,15 @@ export function useChessViewer(
   const {
     selectedPiece,
     statusText,
+    currentTurn,
+    isGameOver,
+    pendingPromotion,
+    promotionOptions,
+    selectPromotion,
+    cancelPromotion,
     syncOccupancy,
     captureInitialPositions,
+    initGameState,
     resetGame,
     bindEvents,
     unbindEvents,
@@ -143,7 +151,7 @@ export function useChessViewer(
 
       alignPiecesToGrid(model, boardGrid);
       captureInitialPositions(model);
-      syncOccupancy();
+      initGameState();
       fitCameraToBoard(camera, model, controls);
       bindEvents();
     } catch (error) {
@@ -177,6 +185,7 @@ export function useChessViewer(
     cancelAnimationFrame(animationId);
     resizeObserver?.disconnect();
     unbindEvents();
+    if (model) clearMoveHighlights(model);
     controls?.dispose();
     renderer?.dispose();
     if (renderer?.domElement.parentElement) {
@@ -204,6 +213,12 @@ export function useChessViewer(
     loadError,
     selectedPiece,
     statusText,
+    currentTurn,
+    isGameOver,
+    pendingPromotion,
+    promotionOptions,
+    selectPromotion,
+    cancelPromotion,
     resetGame,
     init,
     dispose,

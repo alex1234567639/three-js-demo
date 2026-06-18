@@ -1,7 +1,36 @@
 import * as THREE from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import {
+  applyMove,
+  colorLabel,
+  createInitialState,
+  findLegalMovesToSquare,
+  getLegalMoves,
+  isCheckmate,
+  isInCheck,
+  isStalemate,
+  parsePieceName,
+  pieceTypeLabel,
+  squareKey,
+  squareLabel,
+  stateToOccupancy,
+  type ChessState,
+  type Color,
+  type Move,
+  type PieceType,
+} from "@/utils/chessEngine";
+import {
+  clearMoveHighlights,
+  showMoveHighlights,
+} from "./useChessBoardHighlights";
+import {
+  applyPromotionVisual,
+  resetAllPromotionVisuals,
+} from "@/utils/chessPromotionVisual";
 
 const BOARD_NAME = "Chessboard";
+const CAPTURE_TRAY_GAP = 0.07;
+const CAPTURE_TRAY_COLUMN_SIZE = 8;
 
 /** 依 Chess.glb 模型實際棋格位置校準 */
 const CALIBRATED_FILE_CENTERS = [
@@ -10,6 +39,13 @@ const CALIBRATED_FILE_CENTERS = [
 const CALIBRATED_RANK_CENTERS = [
   -0.22, -0.156, -0.094, -0.031, 0.031, 0.094, 0.156, 0.22,
 ];
+
+export interface PendingPromotion {
+  pieceName: string;
+  from: { file: number; rank: number };
+  to: { file: number; rank: number };
+  moves: Move[];
+}
 
 export interface BoardGrid {
   fileCenters: number[];
@@ -96,9 +132,20 @@ function getInitialSquareByName(
     const side = majorMatch[2];
     const index = Number(majorMatch[3]);
     const rank = side === "W" ? 0 : 7;
-    if (type === "Castle") return { file: index === 1 ? (side === "W" ? 7 : 0) : side === "W" ? 0 : 7, rank };
-    if (type === "Knight") return { file: index === 1 ? (side === "W" ? 6 : 1) : side === "W" ? 1 : 6, rank };
-    return { file: index === 1 ? (side === "W" ? 5 : 2) : side === "W" ? 2 : 5, rank };
+    if (type === "Castle")
+      return {
+        file: index === 1 ? (side === "W" ? 7 : 0) : side === "W" ? 0 : 7,
+        rank,
+      };
+    if (type === "Knight")
+      return {
+        file: index === 1 ? (side === "W" ? 6 : 1) : side === "W" ? 1 : 6,
+        rank,
+      };
+    return {
+      file: index === 1 ? (side === "W" ? 5 : 2) : side === "W" ? 2 : 5,
+      rank,
+    };
   }
 
   const kingQueenMatch = pieceName.match(kingQueenPattern);
@@ -160,20 +207,15 @@ export function applySnapToGrid(
   return { file, rank };
 }
 
-export function squareKey(file: number, rank: number): string {
-  return `${file},${rank}`;
-}
+export { squareKey };
 
 export function getSquareLabel(file: number, rank: number): string {
-  const files = "abcdefgh";
-  return `${files[file]}${rank + 1}`;
+  return squareLabel(file, rank);
 }
 
 function getBoardBounds(grid: BoardGrid) {
-  const fileHalf =
-    Math.abs(grid.fileCenters[1] - grid.fileCenters[0]) / 2;
-  const rankHalf =
-    Math.abs(grid.rankCenters[1] - grid.rankCenters[0]) / 2;
+  const fileHalf = Math.abs(grid.fileCenters[1] - grid.fileCenters[0]) / 2;
+  const rankHalf = Math.abs(grid.rankCenters[1] - grid.rankCenters[0]) / 2;
 
   return {
     minX: grid.fileCenters[0] - fileHalf,
@@ -197,6 +239,80 @@ export function isPositionOnBoard(
   );
 }
 
+function getCaptureTrayPosition(
+  grid: BoardGrid,
+  tray: "white-side" | "black-side",
+  index: number
+): { x: number; z: number } {
+  const bounds = getBoardBounds(grid);
+  const fileSpacing = Math.abs(grid.fileCenters[1] - grid.fileCenters[0]);
+  const rankSpacing = Math.abs(grid.rankCenters[1] - grid.rankCenters[0]);
+  const column = Math.floor(index / CAPTURE_TRAY_COLUMN_SIZE);
+  const row = index % CAPTURE_TRAY_COLUMN_SIZE;
+
+  if (tray === "white-side") {
+    return {
+      x: bounds.maxX + CAPTURE_TRAY_GAP + column * fileSpacing,
+      z: bounds.minZ + row * rankSpacing,
+    };
+  }
+
+  return {
+    x: bounds.minX - CAPTURE_TRAY_GAP - column * fileSpacing,
+    z: bounds.maxZ - row * rankSpacing,
+  };
+}
+
+function placePieceOnSquare(
+  piece: THREE.Object3D,
+  file: number,
+  rank: number,
+  grid: BoardGrid
+) {
+  piece.position.set(
+    grid.fileCenters[file],
+    piece.position.y,
+    grid.rankCenters[rank]
+  );
+}
+
+function layoutCapturedPieces(
+  model: THREE.Object3D,
+  grid: BoardGrid,
+  capturedByWhite: string[],
+  capturedByBlack: string[]
+) {
+  capturedByWhite.forEach((pieceId, index) => {
+    const piece = model.getObjectByName(pieceId);
+    if (!piece) return;
+    const { x, z } = getCaptureTrayPosition(grid, "white-side", index);
+    piece.position.set(x, piece.position.y, z);
+  });
+
+  capturedByBlack.forEach((pieceId, index) => {
+    const piece = model.getObjectByName(pieceId);
+    if (!piece) return;
+    const { x, z } = getCaptureTrayPosition(grid, "black-side", index);
+    piece.position.set(x, piece.position.y, z);
+  });
+}
+
+function getStatusAfterMove(state: ChessState, move: Move): string {
+  const mover = state.turn === "w" ? "b" : "w";
+  const label = squareLabel(move.to.file, move.to.rank);
+
+  if (isCheckmate(state, state.turn)) {
+    return `${colorLabel(mover)} ${label} 將死，${colorLabel(mover)}獲勝`;
+  }
+  if (isStalemate(state, state.turn)) {
+    return `${colorLabel(mover)} ${label}，和棋（逼和）`;
+  }
+  if (isInCheck(state.board, state.turn)) {
+    return `${colorLabel(mover)} → ${label}，${colorLabel(state.turn)}被將軍`;
+  }
+  return `${colorLabel(mover)} → ${label}，輪到${colorLabel(state.turn)}`;
+}
+
 export function useChessDrag(
   container: Ref<HTMLElement | null>,
   getModel: () => THREE.Object3D | null,
@@ -205,7 +321,9 @@ export function useChessDrag(
   getGrid: () => BoardGrid | null
 ) {
   const selectedPiece = ref<string | null>(null);
-  const statusText = ref("拖曳棋子移動");
+  const statusText = ref("輪到白方");
+  const currentTurn = ref<Color>("w");
+  const isGameOver = ref(false);
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -215,9 +333,31 @@ export function useChessDrag(
   const startPosition = new THREE.Vector3();
   const occupancy = new Map<string, string>();
   const initialPositions = new Map<string, THREE.Vector3>();
+  const capturedByWhite = ref<string[]>([]);
+  const capturedByBlack = ref<string[]>([]);
+  const pendingPromotion = ref<PendingPromotion | null>(null);
 
+  const promotionOptions = computed(() => {
+    if (!pendingPromotion.value) return [];
+    const types = new Set<PieceType>();
+    pendingPromotion.value.moves.forEach((move) => {
+      if (move.promotion) types.add(move.promotion);
+    });
+    return [...types].map((type) => ({
+      type,
+      label: pieceTypeLabel(type),
+    }));
+  });
+
+  let chessState: ChessState | null = null;
   let draggedPiece: THREE.Object3D | null = null;
+  let dragFromSquare: { file: number; rank: number } | null = null;
   let controlsEnabled = true;
+
+  const syncChessStateFromOccupancy = () => {
+    chessState = createInitialState(occupancy);
+    currentTurn.value = chessState.turn;
+  };
 
   const captureInitialPositions = (model: THREE.Object3D) => {
     initialPositions.clear();
@@ -231,8 +371,14 @@ export function useChessDrag(
     if (!model) return;
 
     draggedPiece = null;
+    dragFromSquare = null;
     selectedPiece.value = null;
-    statusText.value = "已重新開始棋局";
+    isGameOver.value = false;
+    capturedByWhite.value = [];
+    capturedByBlack.value = [];
+    pendingPromotion.value = null;
+    clearMoveHighlights(model);
+    resetAllPromotionVisuals(model);
 
     getDraggablePieces(model).forEach((piece) => {
       const initial = initialPositions.get(piece.name);
@@ -240,6 +386,8 @@ export function useChessDrag(
     });
 
     syncOccupancy();
+    syncChessStateFromOccupancy();
+    statusText.value = `輪到${colorLabel(currentTurn.value)}`;
   };
 
   const syncOccupancy = () => {
@@ -321,11 +469,139 @@ export function useChessDrag(
     dragPlane.setFromNormalAndCoplanarPoint(boardUp, worldPos);
   };
 
-  const onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0) return;
+  const revertDrag = (piece: THREE.Object3D) => {
+    piece.position.copy(startPosition);
+  };
 
+  const executeMove = (piece: THREE.Object3D, move: Move) => {
+    const model = getModel();
+    const grid = getGrid();
+    if (!model || !grid || !chessState) return;
+
+    if (move.capturedId) {
+      const captured = model.getObjectByName(move.capturedId);
+      const capturedInfo = parsePieceName(move.capturedId);
+      if (captured && capturedInfo) {
+        if (chessState.turn === "w") {
+          capturedByWhite.value = [...capturedByWhite.value, move.capturedId];
+        } else {
+          capturedByBlack.value = [...capturedByBlack.value, move.capturedId];
+        }
+        layoutCapturedPieces(
+          model,
+          grid,
+          capturedByWhite.value,
+          capturedByBlack.value
+        );
+      }
+    }
+
+    placePieceOnSquare(piece, move.to.file, move.to.rank, grid);
+
+    if (move.promotion) {
+      const parsed = parsePieceName(piece.name);
+      if (parsed) {
+        applyPromotionVisual(piece, move.promotion, parsed.color, model);
+      }
+    }
+
+    if (move.isCastle) {
+      const rank = move.to.rank;
+      const rookFromFile = move.to.file === 6 ? 7 : 0;
+      const rookToFile = move.to.file === 6 ? 5 : 3;
+      const rookId = occupancy.get(squareKey(rookFromFile, rank));
+      if (rookId) {
+        const rook = model.getObjectByName(rookId);
+        if (rook) placePieceOnSquare(rook, rookToFile, rank, grid);
+      }
+    }
+
+    chessState = applyMove(chessState, move);
+    occupancy.clear();
+    stateToOccupancy(chessState).forEach((id, key) => occupancy.set(key, id));
+
+    currentTurn.value = chessState.turn;
+    statusText.value = getStatusAfterMove(chessState, move);
+    isGameOver.value =
+      isCheckmate(chessState, chessState.turn) ||
+      isStalemate(chessState, chessState.turn);
+
+    clearMoveHighlights(model);
+  };
+
+  const clearSelectionHighlights = () => {
+    const model = getModel();
+    if (model) clearMoveHighlights(model);
+  };
+
+  const updateSelectionHighlights = (
+    fromSquare: { file: number; rank: number },
+    legalMoves: Move[]
+  ) => {
+    const model = getModel();
+    const grid = getGrid();
+    if (!model || !grid) return;
+    showMoveHighlights(model, grid, legalMoves, occupancy);
+  };
+
+  const selectPromotion = (promotion: PieceType) => {
+    const pending = pendingPromotion.value;
+    const model = getModel();
+    if (!pending || !model) return;
+
+    const piece = model.getObjectByName(pending.pieceName);
+    const move =
+      pending.moves.find((item) => item.promotion === promotion) ??
+      pending.moves[0];
+    if (!piece || !move) return;
+
+    pendingPromotion.value = null;
+    executeMove(piece, move);
+    selectedPiece.value = null;
+  };
+
+  const cancelPromotion = () => {
+    const pending = pendingPromotion.value;
+    const model = getModel();
+    if (!pending || !model) return;
+
+    const piece = model.getObjectByName(pending.pieceName);
+    if (piece) {
+      const grid = getGrid();
+      if (grid) {
+        placePieceOnSquare(piece, pending.from.file, pending.from.rank, grid);
+      }
+    }
+
+    pendingPromotion.value = null;
+    selectedPiece.value = null;
+    clearSelectionHighlights();
+    statusText.value = `輪到${colorLabel(chessState?.turn ?? "w")}`;
+  };
+
+  const onPointerDown = (event: PointerEvent) => {
+    if (event.button !== 0 || isGameOver.value || pendingPromotion.value) return;
+
+    const grid = getGrid();
     const piece = pickPiece(event.clientX, event.clientY);
-    if (!piece) return;
+    if (!piece || !grid || !chessState) return;
+
+    const parsed = parsePieceName(piece.name);
+    if (!parsed || parsed.color !== chessState.turn) {
+      statusText.value = `輪到${colorLabel(chessState.turn)}`;
+      return;
+    }
+
+    if (!isPositionOnBoard(piece.position.x, piece.position.z, grid)) {
+      return;
+    }
+
+    const fromSquare = getSquareFromPosition(piece, grid);
+    const legalMoves = getLegalMoves(chessState, fromSquare);
+    if (!legalMoves.length) {
+      statusText.value = "此棋子目前無合法走法";
+      return;
+    }
 
     const controls = getControls();
     if (controls) {
@@ -334,9 +610,11 @@ export function useChessDrag(
     }
 
     draggedPiece = piece;
+    dragFromSquare = fromSquare;
     selectedPiece.value = piece.name;
     startPosition.copy(piece.position);
     setDragPlaneFromPiece(piece);
+    updateSelectionHighlights(fromSquare, legalMoves);
 
     const localHit = projectToBoard(event.clientX, event.clientY);
     if (localHit) {
@@ -374,7 +652,9 @@ export function useChessDrag(
   const onPointerUp = () => {
     const grid = getGrid();
     const piece = draggedPiece;
+    const fromSquare = dragFromSquare;
     draggedPiece = null;
+    dragFromSquare = null;
 
     const controls = getControls();
     if (controls) controls.enabled = controlsEnabled;
@@ -382,37 +662,49 @@ export function useChessDrag(
     const el = container.value;
     if (el) el.style.cursor = "default";
 
-    if (!piece || !grid) return;
-
-    const previousKey = [...occupancy.entries()].find(
-      ([, name]) => name === piece.name
-    )?.[0];
+    if (!piece || !grid || !fromSquare || !chessState || isGameOver.value) {
+      clearSelectionHighlights();
+      return;
+    }
 
     const dropX = piece.position.x;
     const dropZ = piece.position.z;
 
     if (!isPositionOnBoard(dropX, dropZ, grid)) {
-      if (previousKey) occupancy.delete(previousKey);
-      statusText.value = `${piece.name} → 棋盤外`;
+      revertDrag(piece);
+      clearSelectionHighlights();
+      statusText.value = "必須走至棋盤內的合法格位";
       return;
     }
 
     const { file, rank } = applySnapToGrid(piece, grid);
-    const targetKey = squareKey(file, rank);
-    const occupant = occupancy.get(targetKey);
+    const candidateMoves = findLegalMovesToSquare(chessState, fromSquare, {
+      file,
+      rank,
+    });
 
-    if (occupant && occupant !== piece.name) {
-      piece.position.copy(startPosition);
-      statusText.value = "該格已有棋子";
-      if (previousKey) occupancy.set(previousKey, piece.name);
+    if (!candidateMoves.length) {
+      revertDrag(piece);
+      clearSelectionHighlights();
+      statusText.value = "非法走法";
       return;
     }
 
-    if (previousKey && previousKey !== targetKey) {
-      occupancy.delete(previousKey);
+    const needsPromotionChoice = candidateMoves.some((move) => move.promotion);
+    if (needsPromotionChoice && candidateMoves.length > 1) {
+      pendingPromotion.value = {
+        pieceName: piece.name,
+        from: fromSquare,
+        to: { file, rank },
+        moves: candidateMoves,
+      };
+      statusText.value = `請選擇升變棋子（${squareLabel(file, rank)}）`;
+      selectedPiece.value = piece.name;
+      return;
     }
-    occupancy.set(targetKey, piece.name);
-    statusText.value = `${piece.name} → ${getSquareLabel(file, rank)}`;
+
+    executeMove(piece, candidateMoves[0]);
+    selectedPiece.value = null;
   };
 
   const bindEvents = () => {
@@ -435,11 +727,26 @@ export function useChessDrag(
     el.removeEventListener("pointerleave", onPointerUp);
   };
 
+  const initGameState = () => {
+    syncOccupancy();
+    syncChessStateFromOccupancy();
+    statusText.value = `輪到${colorLabel(currentTurn.value)}`;
+  };
+
   return {
     selectedPiece,
     statusText,
+    currentTurn,
+    isGameOver,
+    capturedByWhite,
+    capturedByBlack,
+    pendingPromotion,
+    promotionOptions,
+    selectPromotion,
+    cancelPromotion,
     syncOccupancy,
     captureInitialPositions,
+    initGameState,
     resetGame,
     bindEvents,
     unbindEvents,
