@@ -9,6 +9,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     BuildingViewer: typeof import('./src/components/BuildingViewer.vue')['default']
+    CarViewer: typeof import('./src/components/CarViewer.vue')['default']
     ChessViewer: typeof import('./src/components/ChessViewer.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']

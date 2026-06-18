@@ -3,5 +3,5 @@ const modelUrl = "/models/CarConcept.glb";
 </script>
 
 <template>
-  <BuildingViewer :model-url="modelUrl" />
+  <CarViewer :model-url="modelUrl" />
 </template>
