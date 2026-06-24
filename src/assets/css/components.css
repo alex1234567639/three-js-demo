@@ -1,0 +1,304 @@
+/**
+ * Design System · 元件與文字樣式
+ * @see DesignSystem.md
+ */
+
+@layer components {
+  /* ── Text Styles (Noto Sans TC) ── */
+  .text-tc-display-l {
+    font-size: 36px;
+    font-weight: 900;
+    letter-spacing: var(--letter-spacing-tc);
+    line-height: 1.3;
+  }
+
+  .text-tc-display-m {
+    font-size: 24px;
+    font-weight: 900;
+    letter-spacing: var(--letter-spacing-tc);
+    line-height: 1.35;
+  }
+
+  .text-tc-title-l {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: var(--letter-spacing-tc);
+    line-height: 1.4;
+  }
+
+  .text-tc-title-m {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: var(--letter-spacing-tc);
+    line-height: 1.4;
+  }
+
+  .text-tc-title-s {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: var(--letter-spacing-tc);
+    line-height: 1.45;
+  }
+
+  .text-tc-btn-l {
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: var(--letter-spacing-tc);
+    line-height: 1.2;
+  }
+
+  .text-tc-btn-m {
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: var(--letter-spacing-tc);
+    line-height: 1.2;
+  }
+
+  .text-tc-body-m {
+    font-size: 18px;
+    font-weight: 400;
+    letter-spacing: var(--letter-spacing-tc);
+    line-height: 1.5;
+  }
+
+  .text-tc-body-s {
+    font-size: 16px;
+    font-weight: 400;
+    letter-spacing: var(--letter-spacing-tc);
+    line-height: 1.5;
+  }
+
+  .text-tc-label-l {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: var(--letter-spacing-label);
+    line-height: 1.4;
+  }
+
+  .text-tc-label-m {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: var(--letter-spacing-label);
+    line-height: 1.4;
+  }
+
+  .text-tc-label-s {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: var(--letter-spacing-label);
+    line-height: 1.4;
+  }
+
+  /* ── Button ── */
+  .ds-btn {
+    @apply inline-flex items-center justify-center gap-ds-6 border border-transparent;
+    min-height: var(--btn-height);
+    padding-inline: var(--btn-padding-x);
+    border-radius: var(--btn-radius);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    user-select: none;
+  }
+
+  .ds-btn:focus-visible {
+    outline: 2px solid var(--color-primary-blue-main);
+    outline-offset: 2px;
+  }
+
+  .ds-btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .ds-btn:disabled {
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .ds-btn--primary {
+    @apply text-tc-btn-m;
+    background-color: var(--color-primary-blue-main);
+    color: var(--color-on-action);
+  }
+
+  .ds-btn--primary:hover:not(:disabled) {
+    background-color: var(--color-primary-blue-light);
+  }
+
+  .ds-btn--primary:active:not(:disabled) {
+    background-color: var(--color-primary-blue-dark);
+  }
+
+  .ds-btn--primary:disabled {
+    background-color: var(--color-action-disabled);
+    color: var(--color-on-action-disabled);
+  }
+
+  .ds-btn--secondary {
+    @apply text-tc-btn-m;
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+  }
+
+  .ds-btn--secondary:hover:not(:disabled) {
+    background-color: var(--color-basic-100);
+  }
+
+  .ds-btn--secondary:active:not(:disabled) {
+    background-color: var(--color-basic-200);
+  }
+
+  .ds-btn--secondary:disabled {
+    background-color: var(--color-disabled-surface);
+    color: var(--color-on-action-disabled);
+  }
+
+  .ds-btn--outline {
+    @apply text-tc-btn-m;
+    background-color: transparent;
+    color: var(--color-on-surface);
+    border-color: var(--color-border-default);
+  }
+
+  .ds-btn--outline:hover:not(:disabled) {
+    background-color: var(--color-basic-100);
+  }
+
+  .ds-btn--outline:active:not(:disabled) {
+    background-color: var(--color-basic-200);
+  }
+
+  .ds-btn--outline:disabled {
+    color: var(--color-on-action-disabled);
+    border-color: var(--color-border-default);
+  }
+
+  .ds-btn__icon {
+    width: var(--btn-icon-size);
+    height: var(--btn-icon-size);
+    flex-shrink: 0;
+  }
+
+  /* ── Btn_Feature ── */
+  .ds-btn-feature {
+    @apply inline-flex flex-col items-center justify-center gap-ds-4 border border-transparent;
+    border-radius: var(--btn-feature-radius);
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+
+  .ds-btn-feature--s {
+    width: var(--btn-feature-size-s);
+    height: var(--btn-feature-size-s);
+  }
+
+  .ds-btn-feature--m {
+    width: var(--btn-feature-size-m);
+    height: var(--btn-feature-size-m);
+  }
+
+  .ds-btn-feature--l {
+    width: var(--btn-feature-size-l);
+    height: var(--btn-feature-size-l);
+  }
+
+  /* ── Btn_Radio box ── */
+  .ds-radio {
+    @apply inline-flex items-center justify-center;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--color-border-default);
+    border-radius: 9999px;
+    background-color: var(--color-surface);
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+  }
+
+  .ds-radio--selected {
+    border-color: var(--color-primary-blue-main);
+  }
+
+  .ds-radio--selected::after {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    background-color: var(--color-primary-blue-main);
+  }
+
+  .ds-radio:disabled {
+    border-color: var(--color-basic-400);
+    background-color: var(--color-disabled-surface);
+    cursor: not-allowed;
+  }
+
+  /* ── Input ── */
+  .ds-input-wrap {
+    @apply flex flex-col gap-ds-4;
+  }
+
+  .ds-input-label {
+    @apply text-tc-label-l;
+    color: var(--color-on-surface);
+  }
+
+  .ds-input {
+    @apply w-full text-tc-body-m;
+    height: var(--input-height);
+    padding-inline: var(--input-padding-x);
+    border-radius: var(--input-radius);
+    border: 1px solid var(--color-border-default);
+    background-color: var(--color-surface);
+    color: var(--color-on-surface);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .ds-input::placeholder {
+    color: var(--color-basic-400);
+  }
+
+  .ds-input:focus {
+    outline: none;
+    border-color: var(--color-primary-blue-main);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary-blue-main) 25%, transparent);
+  }
+
+  .ds-input:disabled {
+    background-color: var(--color-disabled-surface);
+    color: var(--color-on-disabled);
+    cursor: not-allowed;
+  }
+
+  .ds-input--error {
+    border-color: var(--color-semantic-danger);
+  }
+
+  .ds-input--error:focus {
+    border-color: var(--color-semantic-danger);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-semantic-danger) 25%, transparent);
+  }
+
+  .ds-input-error {
+    font-size: var(--input-error-font-size);
+    color: var(--color-semantic-danger);
+    line-height: 1.4;
+  }
+
+  /* ── Layout ── */
+  .ds-screen {
+    padding-inline: var(--layout-screen-margin);
+  }
+
+  .ds-card {
+    padding: var(--layout-card-padding-min) var(--layout-card-padding-max);
+    border-radius: var(--radius-16);
+    background-color: var(--color-surface);
+  }
+
+  .ds-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--layout-list-gap-min);
+  }
+}

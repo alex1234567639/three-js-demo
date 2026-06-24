@@ -1,0 +1,108 @@
+/**
+ * Design System Tokens
+ * @see DesignSystem.md
+ * 視覺值一律透過 token 使用，勿寫死色碼。
+ */
+
+:root {
+  /* 色彩 · 系統/Basic */
+  --color-basic-000: #ffffff;
+  --color-basic-100: #f2f2f2;
+  --color-basic-200: #e6e6e6;
+  --color-basic-300: #cccccc;
+  --color-basic-400: #a6a6a6;
+  --color-basic-500: #808080;
+  --color-basic-600: #666666;
+  --color-basic-700: #4d4d4d;
+  --color-basic-800: #2b2b2b;
+  --color-basic-900: #000000;
+
+  /* 色彩 · Primary/Blue */
+  --color-primary-blue-light: #92c8fb;
+  --color-primary-blue-main: #6eb6fa;
+  --color-primary-blue-dark: #4876a3;
+
+  /* 色彩 · Semantic */
+  --color-semantic-info: #49a8ff;
+  --color-semantic-success: #27ae60;
+  --color-semantic-warning: #f59e0b;
+  --color-semantic-danger: #e53e3e;
+
+  /* 語意別名（元件用色） */
+  --color-surface: var(--color-basic-000);
+  --color-on-surface: var(--color-basic-900);
+  --color-on-action: var(--color-basic-000);
+  --color-action-disabled: var(--color-basic-300);
+  --color-on-action-disabled: var(--color-basic-500);
+  --color-border-default: var(--color-basic-300);
+  --color-disabled-surface: var(--color-basic-100);
+  --color-on-disabled: #888888;
+
+  /* 間距 Spacing */
+  --spacing-4: 4px;
+  --spacing-6: 6px;
+  --spacing-8: 8px;
+  --spacing-12: 12px;
+  --spacing-16: 16px;
+  --spacing-20: 20px;
+  --spacing-24: 24px;
+  --spacing-32: 32px;
+
+  /* 圓角 Radius */
+  --radius-10: 10px;
+  --radius-16: 16px;
+  --radius-20: 20px;
+  --radius-40: 40px;
+
+  /* 元件專用圓角（規格定義，非通用 scale） */
+  --radius-input: 8px;
+  --radius-feature: 15px;
+
+  /* Layout · 一般版型 */
+  --layout-screen-margin: var(--spacing-20);
+  --layout-card-padding-min: var(--spacing-16);
+  --layout-card-padding-max: var(--spacing-20);
+  --layout-list-gap-min: var(--spacing-12);
+  --layout-list-gap-max: 14px;
+  --layout-body-size: var(--spacing-16);
+  --layout-title-size: 18px;
+  --layout-icon-size: var(--spacing-24);
+  --layout-btn-height: 50px;
+  --layout-nav-height: 44px;
+  --layout-tabbar-height: 83px;
+
+  /* Button */
+  --btn-height: 44px;
+  --btn-radius: var(--radius-10);
+  --btn-padding-x: var(--spacing-20);
+  --btn-icon-size: var(--spacing-24);
+  --btn-icon-gap: var(--spacing-6);
+
+  /* Input */
+  --input-height: 48px;
+  --input-radius: var(--radius-input);
+  --input-padding-x: var(--spacing-16);
+  --input-font-size: 18px;
+  --input-error-font-size: 14px;
+
+  /* Btn_Feature */
+  --btn-feature-size-s: 56px;
+  --btn-feature-size-m: 60px;
+  --btn-feature-size-l: 66px;
+  --btn-feature-radius: var(--radius-feature);
+
+  /* 字級 · letter-spacing */
+  --letter-spacing-tc: 0.04em;
+  --letter-spacing-label: 0;
+}
+
+/* Layout · 無障礙版型 */
+:root[data-a11y="true"],
+.a11y-mode {
+  --layout-body-size: 20px;
+  --layout-title-size: 26px;
+  --layout-icon-size: 36px;
+  --layout-btn-height: 67px;
+  --layout-nav-height: 59px;
+  --layout-tabbar-height: 137px;
+}

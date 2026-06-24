@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const modelUrl = "/models/CarConcept.glb";
+const modelUrl = "/models/Car.glb";
 </script>
 
 <template>

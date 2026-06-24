@@ -4,7 +4,7 @@ import path from "node:path";
 
 const modelPath = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../public/models/CarConcept.glb"
+  "../public/models/Car.glb"
 );
 
 const buffer = readFileSync(modelPath);
@@ -40,7 +40,8 @@ function printNode(nodeIndex, depth = 0, visited = new Set()) {
 
   const node = nodes[nodeIndex];
   const indent = "  ".repeat(depth);
-  const meshInfo = node.mesh !== undefined ? ` -> mesh: ${getMeshName(node.mesh)}` : "";
+  const meshInfo =
+    node.mesh !== undefined ? ` -> mesh: ${getMeshName(node.mesh)}` : "";
   const materialInfo =
     node.mesh !== undefined && meshes[node.mesh]?.primitives
       ? meshes[node.mesh].primitives
@@ -49,15 +50,19 @@ function printNode(nodeIndex, depth = 0, visited = new Set()) {
       : "";
   const extra = materialInfo ? ` [${materialInfo}]` : "";
 
-  console.log(`${indent}- ${node.name || "(unnamed)"} (node ${nodeIndex})${meshInfo}${extra}`);
+  console.log(
+    `${indent}- ${node.name || "(unnamed)"} (node ${nodeIndex})${meshInfo}${extra}`
+  );
 
   (node.children ?? []).forEach((childIndex) => {
     printNode(childIndex, depth + 1, visited);
   });
 }
 
-console.log("=== CarConcept.glb Structure ===\n");
-console.log(`Scenes: ${scenes.length}, Nodes: ${nodes.length}, Meshes: ${meshes.length}, Materials: ${materials.length}\n`);
+console.log("=== Car.glb Structure ===\n");
+console.log(
+  `Scenes: ${scenes.length}, Nodes: ${nodes.length}, Meshes: ${meshes.length}, Materials: ${materials.length}\n`
+);
 
 const rootNodes = scenes[0]?.nodes ?? [];
 rootNodes.forEach((nodeIndex) => printNode(nodeIndex));
@@ -70,7 +75,8 @@ nodes.forEach((node, i) => {
 
 console.log("\n=== All Meshes ===");
 meshes.forEach((mesh, i) => {
-  const mats = mesh.primitives?.map((p) => getMaterialName(p.material)).join(", ") ?? "-";
+  const mats =
+    mesh.primitives?.map((p) => getMaterialName(p.material)).join(", ") ?? "-";
   console.log(`${i + 1}. ${mesh.name || "(unnamed)"} | materials: ${mats}`);
 });
 

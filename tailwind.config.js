@@ -1,11 +1,126 @@
-// tailwind.config.js
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: ["./index.html", "./src/**/*.{vue,js,ts,jsx,tsx}"],
-  // 只有 index.html 設定 .dark 時才會深色模式, 在 main.ts 以強制為淺色模式
   darkMode: "class",
   theme: {
-    extend: {},
+    extend: {
+      colors: {
+        basic: {
+          0: "var(--color-basic-000)",
+          100: "var(--color-basic-100)",
+          200: "var(--color-basic-200)",
+          300: "var(--color-basic-300)",
+          400: "var(--color-basic-400)",
+          500: "var(--color-basic-500)",
+          600: "var(--color-basic-600)",
+          700: "var(--color-basic-700)",
+          800: "var(--color-basic-800)",
+          900: "var(--color-basic-900)",
+        },
+        primary: {
+          blue: {
+            light: "var(--color-primary-blue-light)",
+            DEFAULT: "var(--color-primary-blue-main)",
+            dark: "var(--color-primary-blue-dark)",
+          },
+        },
+        semantic: {
+          info: "var(--color-semantic-info)",
+          success: "var(--color-semantic-success)",
+          warning: "var(--color-semantic-warning)",
+          danger: "var(--color-semantic-danger)",
+        },
+        surface: "var(--color-surface)",
+        "on-surface": "var(--color-on-surface)",
+        "on-action": "var(--color-on-action)",
+        "action-disabled": "var(--color-action-disabled)",
+        "on-action-disabled": "var(--color-on-action-disabled)",
+        "border-default": "var(--color-border-default)",
+        "disabled-surface": "var(--color-disabled-surface)",
+        "on-disabled": "var(--color-on-disabled)",
+      },
+      spacing: {
+        "ds-4": "var(--spacing-4)",
+        "ds-6": "var(--spacing-6)",
+        "ds-8": "var(--spacing-8)",
+        "ds-12": "var(--spacing-12)",
+        "ds-16": "var(--spacing-16)",
+        "ds-20": "var(--spacing-20)",
+        "ds-24": "var(--spacing-24)",
+        "ds-32": "var(--spacing-32)",
+      },
+      borderRadius: {
+        "ds-10": "var(--radius-10)",
+        "ds-16": "var(--radius-16)",
+        "ds-20": "var(--radius-20)",
+        "ds-40": "var(--radius-40)",
+        input: "var(--radius-input)",
+        feature: "var(--radius-feature)",
+      },
+      fontFamily: {
+        sans: [
+          '"Noto Sans TC"',
+          "NotoSansTC",
+          "Microsoft JhengHei",
+          "Arial",
+          "sans-serif",
+        ],
+      },
+      fontSize: {
+        "tc-display-l": ["36px", { lineHeight: "1.3", letterSpacing: "0.04em" }],
+        "tc-display-m": ["24px", { lineHeight: "1.35", letterSpacing: "0.04em" }],
+        "tc-title-l": ["20px", { lineHeight: "1.4", letterSpacing: "0.04em" }],
+        "tc-title-m": ["18px", { lineHeight: "1.4", letterSpacing: "0.04em" }],
+        "tc-title-s": ["16px", { lineHeight: "1.45", letterSpacing: "0.04em" }],
+        "tc-btn-l": ["18px", { lineHeight: "1.2", letterSpacing: "0.04em" }],
+        "tc-btn-m": ["16px", { lineHeight: "1.2", letterSpacing: "0.04em" }],
+        "tc-body-m": ["18px", { lineHeight: "1.5", letterSpacing: "0.04em" }],
+        "tc-body-s": ["16px", { lineHeight: "1.5", letterSpacing: "0.04em" }],
+        "tc-label-l": ["14px", { lineHeight: "1.4", letterSpacing: "0" }],
+        "tc-label-m": ["12px", { lineHeight: "1.4", letterSpacing: "0" }],
+        "tc-label-s": ["11px", { lineHeight: "1.4", letterSpacing: "0" }],
+      },
+      minHeight: {
+        btn: "var(--btn-height)",
+        input: "var(--input-height)",
+        "layout-btn": "var(--layout-btn-height)",
+        nav: "var(--layout-nav-height)",
+        tabbar: "var(--layout-tabbar-height)",
+      },
+      height: {
+        btn: "var(--btn-height)",
+        input: "var(--input-height)",
+        "layout-btn": "var(--layout-btn-height)",
+        nav: "var(--layout-nav-height)",
+        tabbar: "var(--layout-tabbar-height)",
+      },
+      maxWidth: {
+        screen: "calc(100vw - var(--layout-screen-margin) * 2)",
+      },
+      padding: {
+        screen: "var(--layout-screen-margin)",
+      },
+      margin: {
+        screen: "var(--layout-screen-margin)",
+      },
+      gap: {
+        "ds-4": "var(--spacing-4)",
+        "ds-6": "var(--spacing-6)",
+        "ds-8": "var(--spacing-8)",
+        "ds-12": "var(--spacing-12)",
+        "ds-16": "var(--spacing-16)",
+        "ds-20": "var(--spacing-20)",
+        "ds-24": "var(--spacing-24)",
+        "ds-32": "var(--spacing-32)",
+        list: "var(--layout-list-gap-min)",
+      },
+      boxShadow: {
+        "focus-primary":
+          "0 0 0 2px color-mix(in srgb, var(--color-primary-blue-main) 25%, transparent)",
+        "focus-danger":
+          "0 0 0 2px color-mix(in srgb, var(--color-semantic-danger) 25%, transparent)",
+      },
+    },
   },
   plugins: [],
 };
