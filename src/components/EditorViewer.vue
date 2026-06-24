@@ -13,13 +13,16 @@ const {
   selectedModelId,
   isLoading,
   loadError,
+  transformMode,
   init,
   dispose,
   importModel,
   importSceneConfig,
   removeModel,
   selectModel,
+  setTransformMode,
   updateModelPosition,
+  updateModelRotation,
   updateModelScale,
   exportSceneConfig,
 } = useEditorViewer(containerRef);
@@ -59,6 +62,13 @@ const onPositionInput = (axis: "x" | "y" | "z", event: Event) => {
   const value = Number((event.target as HTMLInputElement).value);
   if (Number.isNaN(value)) return;
   updateModelPosition(selectedModelId.value, axis, value);
+};
+
+const onRotationInput = (axis: "x" | "y" | "z", event: Event) => {
+  if (!selectedModelId.value) return;
+  const value = Number((event.target as HTMLInputElement).value);
+  if (Number.isNaN(value)) return;
+  updateModelRotation(selectedModelId.value, axis, value);
 };
 
 const onScaleSlider = (event: Event) => {
@@ -135,7 +145,7 @@ onBeforeUnmount(() => {
     <aside class="editor-viewer__sidebar">
       <div class="editor-viewer__sidebar-header">
         <h2>3D 編輯器</h2>
-        <p>匯入 GLB 並調整位置與縮放</p>
+        <p>匯入 GLB 並調整位置、旋轉與縮放</p>
       </div>
 
       <div class="editor-viewer__actions">
@@ -200,6 +210,27 @@ onBeforeUnmount(() => {
       <div v-if="selectedModel" class="editor-viewer__section">
         <h3>變換工具</h3>
 
+        <div class="editor-viewer__mode-toggle">
+          <button
+            type="button"
+            :class="{
+              'editor-viewer__mode-btn--active': transformMode === 'translate',
+            }"
+            @click="setTransformMode('translate')"
+          >
+            移動
+          </button>
+          <button
+            type="button"
+            :class="{
+              'editor-viewer__mode-btn--active': transformMode === 'rotate',
+            }"
+            @click="setTransformMode('rotate')"
+          >
+            旋轉
+          </button>
+        </div>
+
         <div class="editor-viewer__field-group">
           <label>位置</label>
           <div class="editor-viewer__axis-inputs">
@@ -228,6 +259,39 @@ onBeforeUnmount(() => {
                 step="0.1"
                 :value="selectedModel.position.z"
                 @input="onPositionInput('z', $event)"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="editor-viewer__field-group">
+          <label>旋轉（度）</label>
+          <div class="editor-viewer__axis-inputs">
+            <div class="editor-viewer__axis-field">
+              <span>X</span>
+              <input
+                type="number"
+                step="1"
+                :value="selectedModel.rotation.x"
+                @input="onRotationInput('x', $event)"
+              />
+            </div>
+            <div class="editor-viewer__axis-field">
+              <span>Y</span>
+              <input
+                type="number"
+                step="1"
+                :value="selectedModel.rotation.y"
+                @input="onRotationInput('y', $event)"
+              />
+            </div>
+            <div class="editor-viewer__axis-field">
+              <span>Z</span>
+              <input
+                type="number"
+                step="1"
+                :value="selectedModel.rotation.z"
+                @input="onRotationInput('z', $event)"
               />
             </div>
           </div>
@@ -263,7 +327,7 @@ onBeforeUnmount(() => {
         <span class="editor-viewer__hint-divider">|</span>
         <span>點擊模型選取</span>
         <span class="editor-viewer__hint-divider">|</span>
-        <span>使用 Gizmo 移動或滑桿縮放</span>
+        <span>使用 Gizmo 移動/旋轉或滑桿縮放</span>
       </div>
     </div>
   </div>
@@ -441,6 +505,29 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 12px;
   color: rgba(255, 255, 255, 0.4);
+}
+
+.editor-viewer__mode-toggle {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.editor-viewer__mode-toggle button {
+  flex: 1;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.editor-viewer__mode-btn--active {
+  border-color: rgba(68, 136, 255, 0.6) !important;
+  background: rgba(68, 136, 255, 0.15) !important;
+  color: #88bbff !important;
 }
 
 .editor-viewer__scale-label {

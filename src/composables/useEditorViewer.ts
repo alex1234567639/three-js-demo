@@ -7,11 +7,13 @@ export interface EditorModel {
   id: string;
   name: string;
   position: { x: number; y: number; z: number };
+  rotation: { x: number; y: number; z: number };
   scale: number;
 }
 
 export interface EditorModelParams {
   position: { x: number; y: number; z: number };
+  rotation?: { x: number; y: number; z: number };
   scale: number;
 }
 
@@ -28,6 +30,10 @@ interface EditorModelInternal extends EditorModel {
 }
 
 const PUBLIC_MODELS_BASE = "/models/";
+const DEG2RAD = Math.PI / 180;
+const RAD2DEG = 180 / Math.PI;
+
+const DEFAULT_ROTATION = { x: 0, y: 0, z: 0 };
 
 let nextModelId = 1;
 
@@ -52,12 +58,20 @@ export function isEditorSceneExport(value: unknown): value is EditorSceneExport 
   return Object.values(data.models).every((params) => {
     if (!params || typeof params !== "object") return false;
     if (typeof params.scale !== "number") return false;
-    const { position } = params;
+    const { position, rotation } = params;
+    if (
+      !position ||
+      typeof position.x !== "number" ||
+      typeof position.y !== "number" ||
+      typeof position.z !== "number"
+    ) {
+      return false;
+    }
+    if (rotation === undefined) return true;
     return (
-      position &&
-      typeof position.x === "number" &&
-      typeof position.y === "number" &&
-      typeof position.z === "number"
+      typeof rotation.x === "number" &&
+      typeof rotation.y === "number" &&
+      typeof rotation.z === "number"
     );
   });
 }
@@ -67,6 +81,7 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
   const selectedModelId = ref<string | null>(null);
   const isLoading = ref(false);
   const loadError = ref<string | null>(null);
+  const transformMode = ref<"translate" | "rotate">("translate");
 
   let renderer: THREE.WebGLRenderer | null = null;
   let scene: THREE.Scene | null = null;
@@ -87,6 +102,11 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
       y: round(entry.object.position.y),
       z: round(entry.object.position.z),
     };
+    entry.rotation = {
+      x: round(entry.object.rotation.x * RAD2DEG),
+      y: round(entry.object.rotation.y * RAD2DEG),
+      z: round(entry.object.rotation.z * RAD2DEG),
+    };
     entry.scale = round(entry.object.scale.x);
     const index = models.value.findIndex((item) => item.id === entry.id);
     if (index !== -1) {
@@ -94,6 +114,7 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
         id: entry.id,
         name: entry.name,
         position: { ...entry.position },
+        rotation: { ...entry.rotation },
         scale: entry.scale,
       };
     }
@@ -104,6 +125,7 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
       id: entry.id,
       name: entry.name,
       position: { ...entry.position },
+      rotation: { ...entry.rotation },
       scale: entry.scale,
     }));
   };
@@ -117,7 +139,7 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
     if (!transformControls || !scene) return;
     if (entry) {
       transformControls.attach(entry.object);
-      transformControls.setMode("translate");
+      transformControls.setMode(transformMode.value);
     } else {
       transformControls.detach();
     }
@@ -128,6 +150,11 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
     attachTransformControls(id ? (modelMap.get(id) ?? null) : null);
   };
 
+  const setTransformMode = (mode: "translate" | "rotate") => {
+    transformMode.value = mode;
+    transformControls?.setMode(mode);
+  };
+
   const updateModelPosition = (
     id: string,
     axis: "x" | "y" | "z",
@@ -136,6 +163,17 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
     const entry = modelMap.get(id);
     if (!entry) return;
     entry.object.position[axis] = value;
+    syncModelFromObject(entry);
+  };
+
+  const updateModelRotation = (
+    id: string,
+    axis: "x" | "y" | "z",
+    value: number
+  ) => {
+    const entry = modelMap.get(id);
+    if (!entry) return;
+    entry.object.rotation[axis] = value * DEG2RAD;
     syncModelFromObject(entry);
   };
 
@@ -159,6 +197,7 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
       const key = usage === 0 ? entry.name : `${entry.name}#${usage + 1}`;
       modelsRecord[key] = {
         position: { ...entry.position },
+        rotation: { ...entry.rotation },
         scale: entry.scale,
       };
     }
@@ -225,9 +264,15 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
     const object = gltf.scene;
 
     const position = params?.position ?? { x: 0, y: 0, z: 0 };
+    const rotation = params?.rotation ?? DEFAULT_ROTATION;
     const scale = Math.max(params?.scale ?? 1, 0.001);
 
     object.position.set(position.x, position.y, position.z);
+    object.rotation.set(
+      rotation.x * DEG2RAD,
+      rotation.y * DEG2RAD,
+      rotation.z * DEG2RAD
+    );
     object.scale.set(scale, scale, scale);
 
     object.traverse((child) => {
@@ -248,6 +293,11 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
         x: round(position.x),
         y: round(position.y),
         z: round(position.z),
+      },
+      rotation: {
+        x: round(rotation.x),
+        y: round(rotation.y),
+        z: round(rotation.z),
       },
       scale: round(scale),
     };
@@ -479,13 +529,16 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
     selectedModelId,
     isLoading,
     loadError,
+    transformMode,
     init,
     dispose,
     importModel,
     importSceneConfig,
     removeModel,
     selectModel,
+    setTransformMode,
     updateModelPosition,
+    updateModelRotation,
     updateModelScale,
     exportSceneConfig,
   };
