@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 
 export interface EditorModel {
   id: string;
@@ -260,8 +261,14 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
     }
 
     const loader = new GLTFLoader();
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.6/");
+    loader.setDRACOLoader(dracoLoader);
+
     const gltf = await loader.loadAsync(url);
     const object = gltf.scene;
+
+    dracoLoader.dispose();
 
     const position = params?.position ?? { x: 0, y: 0, z: 0 };
     const rotation = params?.rotation ?? DEFAULT_ROTATION;

@@ -27,6 +27,11 @@ const routes: Array<RouteRecordRaw> = [
     component: () => import("../views/editor.vue"),
   },
   {
+    path: "/path-editor",
+    name: "PathEditor",
+    component: () => import("../views/path-editor.vue"),
+  },
+  {
     path: "/:catchAll(.*)",
     redirect: "/",
   },

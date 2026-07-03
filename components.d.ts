@@ -12,6 +12,7 @@ declare module 'vue' {
     CarViewer: typeof import('./src/components/CarViewer.vue')['default']
     ChessViewer: typeof import('./src/components/ChessViewer.vue')['default']
     EditorViewer: typeof import('./src/components/EditorViewer.vue')['default']
+    PathEditor: typeof import('./src/components/PathEditor.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
   }
