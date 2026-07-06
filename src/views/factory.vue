@@ -16,19 +16,26 @@ const selectedInstrument = ref<{
 } | null>(null);
 const tooltipPosition = ref({ x: 0, y: 0 });
 
-const INSTRUMENT_MODEL = "/models/factory/instrument.glb";
+const SCENE_MODEL = "/models/factory/boomerang_hill_pool_or_theater_duel.glb";
+const INSTRUMENTS_MODEL = "/models/factory/instrument.glb";
+const MODEL_TARGET_MAX_SIZE = 60;
+const INSTRUMENTS_TARGET_MAX_SIZE = 14;
+const PLACEMENT_RADIUS_RATIO = 0.3;
+const PLACEMENT_ANGLE = Math.PI / 4;
+const PLACEMENT_LEFT_OFFSET_RATIO = 0.2;
+const PLACEMENT_UP_OFFSET_RATIO = 0.5;
+const SCENE_BACKGROUND = 0x141820;
 const EYE_HEIGHT = 1.35;
+const HORIZONTAL_NORMAL_THRESHOLD = 0.7;
+const FLOOR_STEP_UP = 0.6;
+const FLOOR_STEP_DOWN = 2.5;
 const FPS_MOVE_SPEED = 6;
 const FPS_LOOK_SENSITIVITY = 0.002;
 const CLICK_THRESHOLD = 5;
 const HIGHLIGHT_COLOR = new THREE.Color(0x4488ff);
 const HIGHLIGHT_INTENSITY = 0.35;
-const WALL_THICKNESS = 0.3;
-const WALL_PADDING_RATIO = 0.2;
-const WALL_PADDING_MIN = 4;
-const WALL_HEIGHT_EXTRA = 4;
-const WALL_MIN_HEIGHT = 10;
-const ROOF_THICKNESS = 0.25;
+const AREA_PADDING_RATIO = 0.2;
+const AREA_PADDING_MIN = 4;
 const INTERIOR_MARGIN = 0.6;
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -36,12 +43,10 @@ let scene: THREE.Scene | null = null;
 let camera: THREE.PerspectiveCamera | null = null;
 let controls: OrbitControls | null = null;
 let animationId = 0;
-let floorMesh: THREE.Mesh | null = null;
-let gridHelper: THREE.GridHelper | null = null;
-let instrumentModel: THREE.Object3D | null = null;
-let enclosureGroup: THREE.Group | null = null;
+let environmentModel: THREE.Object3D | null = null;
+let instrumentsModel: THREE.Object3D | null = null;
 const walkableMeshes: THREE.Mesh[] = [];
-const wallMeshes: THREE.Mesh[] = [];
+const environmentMeshes: THREE.Mesh[] = [];
 const instrumentMeshes: THREE.Mesh[] = [];
 const highlightedMeshes: THREE.Mesh[] = [];
 let instrumentCenter = new THREE.Vector3();
@@ -84,12 +89,27 @@ const updatePointer = (event: MouseEvent) => {
   updatePointerFromClient(event.clientX, event.clientY);
 };
 
-const findInstrumentRoot = (object: THREE.Object3D) => {
+const findSelectableRoot = (object: THREE.Object3D) => {
+  const parent = object.parent;
+  if (
+    object instanceof THREE.Mesh &&
+    parent &&
+    instrumentsModel &&
+    parent !== instrumentsModel
+  ) {
+    const meshSiblings = parent.children.filter(
+      (child) => child instanceof THREE.Mesh
+    ).length;
+    if (meshSiblings > 5) {
+      return object;
+    }
+  }
+
   let current: THREE.Object3D | null = object;
   while (
     current?.parent &&
-    instrumentModel &&
-    current.parent !== instrumentModel &&
+    instrumentsModel &&
+    current.parent !== instrumentsModel &&
     current.parent.name !== "RootNode"
   ) {
     current = current.parent;
@@ -179,13 +199,13 @@ const pickInstrument = (clientX: number, clientY: number) => {
     return;
   }
 
-  selectInstrument(findInstrumentRoot(hits[0].object));
+  selectInstrument(findSelectableRoot(hits[0].object));
 };
 
 const updateTooltipPosition = () => {
-  if (!selectedInstrument.value || !instrumentModel) return;
+  if (!selectedInstrument.value || !instrumentsModel) return;
 
-  const root = instrumentModel.getObjectByName(selectedInstrument.value.name);
+  const root = instrumentsModel.getObjectByName(selectedInstrument.value.name);
   if (!root) return;
 
   tooltipPosition.value = getObjectScreenPosition(root);
@@ -203,11 +223,11 @@ const computeWalkableAreaFromBounds = (
   minZ: number,
   maxZ: number,
   floorY: number,
-  wallHeight: number
+  maxY: number
 ) => {
   const bounds = new THREE.Box3(
     new THREE.Vector3(minX + INTERIOR_MARGIN, floorY, minZ + INTERIOR_MARGIN),
-    new THREE.Vector3(maxX - INTERIOR_MARGIN, floorY + wallHeight, maxZ - INTERIOR_MARGIN)
+    new THREE.Vector3(maxX - INTERIOR_MARGIN, maxY, maxZ - INTERIOR_MARGIN)
   );
 
   walkableArea = {
@@ -216,145 +236,193 @@ const computeWalkableAreaFromBounds = (
   };
 };
 
-const disposeEnclosure = () => {
-  if (!enclosureGroup || !scene) return;
-
-  scene.remove(enclosureGroup);
-  enclosureGroup.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return;
-    child.geometry.dispose();
-    if (Array.isArray(child.material)) {
-      child.material.forEach((material) => material.dispose());
-    } else {
-      child.material.dispose();
-    }
-  });
-  enclosureGroup = null;
-};
-
-const buildEnclosureAroundInstrument = (model: THREE.Object3D) => {
-  if (!scene) return;
-
-  disposeEnclosure();
-  walkableMeshes.length = 0;
-  wallMeshes.length = 0;
-
+const setupWalkableArea = (model: THREE.Object3D) => {
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
 
-  const padX = Math.max(WALL_PADDING_MIN, size.x * WALL_PADDING_RATIO);
-  const padZ = Math.max(WALL_PADDING_MIN, size.z * WALL_PADDING_RATIO);
-  const wallHeight = Math.max(size.y + WALL_HEIGHT_EXTRA, WALL_MIN_HEIGHT);
+  const padX = Math.max(AREA_PADDING_MIN, size.x * AREA_PADDING_RATIO);
+  const padZ = Math.max(AREA_PADDING_MIN, size.z * AREA_PADDING_RATIO);
 
-  const minX = box.min.x - padX;
-  const maxX = box.max.x + padX;
-  const minZ = box.min.z - padZ;
-  const maxZ = box.max.z + padZ;
-  const floorY = 0;
-  const width = maxX - minX;
-  const depth = maxZ - minZ;
-  const centerX = (minX + maxX) / 2;
-  const centerZ = (minZ + maxZ) / 2;
-
-  computeWalkableAreaFromBounds(minX, maxX, minZ, maxZ, floorY, wallHeight);
-
-  const wallMaterial = new THREE.MeshStandardMaterial({
-    color: 0x7a8494,
-    roughness: 0.85,
-    metalness: 0.08,
-  });
-
-  const roofMaterial = new THREE.MeshStandardMaterial({
-    color: 0x8b95a5,
-    roughness: 0.9,
-    metalness: 0.05,
-    side: THREE.DoubleSide,
-  });
-
-  const floorMaterial = new THREE.MeshStandardMaterial({
-    color: 0x4a5568,
-    roughness: 0.8,
-    metalness: 0.2,
-  });
-
-  const group = new THREE.Group();
-  group.name = "instrument-enclosure";
-
-  const enclosureFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, depth),
-    floorMaterial
+  computeWalkableAreaFromBounds(
+    box.min.x - padX,
+    box.max.x + padX,
+    box.min.z - padZ,
+    box.max.z + padZ,
+    box.min.y,
+    box.max.y
   );
-  enclosureFloor.rotation.x = -Math.PI / 2;
-  enclosureFloor.position.set(centerX, floorY, centerZ);
-  enclosureFloor.receiveShadow = true;
-  enclosureFloor.name = "enclosure_floor";
-  group.add(enclosureFloor);
-  walkableMeshes.push(enclosureFloor);
 
-  const wallSpecs = [
-    { w: width, x: centerX, z: maxZ + WALL_THICKNESS / 2, rotY: 0 },
-    { w: width, x: centerX, z: minZ - WALL_THICKNESS / 2, rotY: 0 },
-    { w: depth, x: maxX + WALL_THICKNESS / 2, z: centerZ, rotY: Math.PI / 2 },
-    { w: depth, x: minX - WALL_THICKNESS / 2, z: centerZ, rotY: Math.PI / 2 },
+  walkableMeshes.length = 0;
+  model.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      walkableMeshes.push(child);
+    }
+  });
+};
+
+const setupWalkableSurfaces = (root: THREE.Object3D) => {
+  setupWalkableArea(root);
+};
+
+const scaleModelToMaxSize = (
+  model: THREE.Object3D,
+  targetMaxSize: number,
+  alwaysScale = false
+) => {
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
+  if (maxDim > 0 && (alwaysScale || maxDim > targetMaxSize)) {
+    model.scale.setScalar(targetMaxSize / maxDim);
+  }
+};
+
+const collectMeshes = (model: THREE.Object3D, target: THREE.Mesh[]) => {
+  model.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+      target.push(child);
+    }
+  });
+};
+
+const getWorldFaceNormal = (hit: THREE.Intersection) => {
+  if (!hit.face) return null;
+  const normal = hit.face.normal.clone();
+  (hit.object as THREE.Mesh).updateWorldMatrix(true, false);
+  normal.transformDirection((hit.object as THREE.Mesh).matrixWorld);
+  return normal;
+};
+
+const isHorizontalSurface = (hit: THREE.Intersection) => {
+  const normal = getWorldFaceNormal(hit);
+  return normal !== null && normal.y >= HORIZONTAL_NORMAL_THRESHOLD;
+};
+
+const pickHorizontalFloorHit = (
+  hits: THREE.Intersection[],
+  referenceFeetY: number,
+  preferLowest = false
+) => {
+  const horizontal = hits.filter(isHorizontalSurface);
+  if (!horizontal.length) return null;
+
+  if (preferLowest) {
+    return horizontal.reduce((best, hit) =>
+      hit.point.y < best.point.y ? hit : best
+    );
+  }
+
+  const nearFeet = horizontal.filter(
+    (hit) =>
+      hit.point.y <= referenceFeetY + FLOOR_STEP_UP &&
+      hit.point.y >= referenceFeetY - FLOOR_STEP_DOWN
+  );
+
+  if (!nearFeet.length) return null;
+
+  return nearFeet.reduce((best, hit) =>
+    Math.abs(hit.point.y - referenceFeetY) <
+    Math.abs(best.point.y - referenceFeetY)
+      ? hit
+      : best
+  );
+};
+
+const raycastSurfaceYAt = (
+  meshes: THREE.Mesh[],
+  x: number,
+  z: number,
+  originY: number
+) => {
+  raycaster.set(new THREE.Vector3(x, originY, z), new THREE.Vector3(0, -1, 0));
+  raycaster.far = originY + 100;
+  const hits = raycaster.intersectObjects(meshes, false);
+  return hits.length > 0 ? hits[0].point.y : null;
+};
+
+const snapInstrumentsToGround = (
+  meshes: THREE.Mesh[],
+  sceneBox: THREE.Box3
+) => {
+  if (!instrumentsModel) return;
+
+  instrumentsModel.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(instrumentsModel);
+  const originY = sceneBox.max.y + 50;
+  const halfW = (box.max.x - box.min.x) * 0.45;
+  const halfD = (box.max.z - box.min.z) * 0.45;
+  const cx = (box.min.x + box.max.x) / 2;
+  const cz = (box.min.z + box.max.z) / 2;
+
+  const samplePoints: [number, number][] = [
+    [cx, cz],
+    [cx + halfW, cz],
+    [cx - halfW, cz],
+    [cx, cz + halfD],
+    [cx, cz - halfD],
   ];
 
-  wallSpecs.forEach((spec, index) => {
-    const wall = new THREE.Mesh(
-      new THREE.BoxGeometry(spec.w, wallHeight, WALL_THICKNESS),
-      wallMaterial.clone()
-    );
-    wall.position.set(spec.x, floorY + wallHeight / 2, spec.z);
-    wall.rotation.y = spec.rotY;
-    wall.castShadow = true;
-    wall.receiveShadow = true;
-    wall.name = `enclosure_wall_${index}`;
-    group.add(wall);
-    wallMeshes.push(wall);
-  });
+  let supportY = -Infinity;
+  for (const [x, z] of samplePoints) {
+    const y = raycastSurfaceYAt(meshes, x, z, originY);
+    if (y !== null) {
+      supportY = Math.max(supportY, y);
+    }
+  }
 
-  const roof = new THREE.Mesh(
-    new THREE.BoxGeometry(width, ROOF_THICKNESS, depth),
-    roofMaterial
+  if (!isFinite(supportY)) return;
+
+  instrumentsModel.position.y += supportY - box.min.y;
+  instrumentsModel.updateMatrixWorld(true);
+};
+
+const placeInstrumentsOnScene = () => {
+  if (!instrumentsModel || !environmentMeshes.length || !environmentModel)
+    return;
+
+  const sceneBox = new THREE.Box3().setFromObject(environmentModel);
+  const instrumentBox = new THREE.Box3().setFromObject(instrumentsModel);
+  const center = sceneBox.getCenter(new THREE.Vector3());
+  const maxDist = Math.hypot(
+    sceneBox.max.x - center.x,
+    sceneBox.max.z - center.z
   );
-  roof.position.set(centerX, floorY + wallHeight + ROOF_THICKNESS / 2, centerZ);
-  roof.castShadow = true;
-  roof.receiveShadow = true;
-  roof.name = "enclosure_roof";
-  group.add(roof);
+  const radius = maxDist * PLACEMENT_RADIUS_RATIO;
+  const leftOffset = maxDist * PLACEMENT_LEFT_OFFSET_RATIO;
+  const upOffset = maxDist * PLACEMENT_UP_OFFSET_RATIO;
+  const targetX = center.x + Math.cos(PLACEMENT_ANGLE) * radius - leftOffset;
+  const targetZ = center.z + Math.sin(PLACEMENT_ANGLE) * radius - upOffset;
 
-  enclosureGroup = group;
-  scene.add(group);
-
-  if (floorMesh) {
-    floorMesh.visible = false;
-  }
-  if (gridHelper) {
-    gridHelper.visible = false;
-  }
+  instrumentsModel.position.set(
+    targetX - (instrumentBox.min.x + instrumentBox.max.x) / 2,
+    sceneBox.min.y - instrumentBox.min.y,
+    targetZ - (instrumentBox.min.z + instrumentBox.max.z) / 2
+  );
+  snapInstrumentsToGround(environmentMeshes, sceneBox);
 };
 
-const setupWalkableSurfaces = (model: THREE.Object3D) => {
-  buildEnclosureAroundInstrument(model);
-};
-
-const getFloorHeightAt = (x: number, z: number) => {
-  const hit = getWalkableHitAt(x, z);
+const getFloorHeightAt = (x: number, z: number, referenceY?: number) => {
+  const hit = getWalkableHitAt(x, z, referenceY);
   return hit?.point.y ?? null;
 };
 
-const getWalkableHitAt = (x: number, z: number) => {
+const getWalkableHitAt = (x: number, z: number, referenceY?: number) => {
   if (!walkableMeshes.length) return null;
 
-  const origin = new THREE.Vector3(x, 200, z);
+  const refY = referenceY ?? camera?.position.y ?? EYE_HEIGHT;
+  const feetY = refY - EYE_HEIGHT;
+  const preferLowest = referenceY === undefined;
+
+  const origin = new THREE.Vector3(x, refY + 80, z);
   const down = new THREE.Vector3(0, -1, 0);
   raycaster.set(origin, down);
   raycaster.far = 300;
 
   const hits = raycaster.intersectObjects(walkableMeshes, false);
-  return hits.length > 0 ? hits[0] : null;
+  return pickHorizontalFloorHit(hits, feetY, preferLowest);
 };
-
-const isWalkablePosition = (x: number, z: number) => getWalkableHitAt(x, z) !== null;
 
 const clampToWalkableArea = (position: THREE.Vector3) => {
   if (!walkableArea) return position;
@@ -366,35 +434,16 @@ const clampToWalkableArea = (position: THREE.Vector3) => {
 };
 
 const resolveMoveTarget = (from: THREE.Vector3, point: THREE.Vector3) => {
-  const target = new THREE.Vector3(point.x, from.y, point.z);
+  const floorHit = getWalkableHitAt(point.x, point.z, from.y);
+  if (!floorHit) return from.clone();
 
-  if (!isWalkablePosition(target.x, target.z)) {
-    return from.clone();
-  }
-
+  const target = new THREE.Vector3(floorHit.point.x, from.y, floorHit.point.z);
   clampToWalkableArea(target);
 
-  const direction = new THREE.Vector3().subVectors(target, from);
-  const distance = direction.length();
-  if (distance > 0.001 && wallMeshes.length > 0) {
-    direction.normalize();
-    const rayOrigin = from.clone().setY(from.y + 0.5);
-    raycaster.set(rayOrigin, direction);
-    raycaster.far = distance + 0.5;
-    const wallHits = raycaster.intersectObjects(wallMeshes, false);
-    if (wallHits.length > 0) {
-      target.copy(wallHits[0].point);
-      target.addScaledVector(direction, -0.6);
-      clampToWalkableArea(target);
-    }
-  }
+  const floorY = getFloorHeightAt(target.x, target.z, from.y);
+  if (floorY === null) return from.clone();
 
-  if (!isWalkablePosition(target.x, target.z)) {
-    return from.clone();
-  }
-
-  const floorY = getFloorHeightAt(target.x, target.z);
-  target.y = floorY !== null ? floorY + EYE_HEIGHT : from.y;
+  target.y = floorY + EYE_HEIGHT;
   return target;
 };
 
@@ -496,7 +545,10 @@ const onPointerMove = (event: PointerEvent) => {
 
   fpsYaw += deltaX * FPS_LOOK_SENSITIVITY;
   fpsPitch += deltaY * FPS_LOOK_SENSITIVITY;
-  fpsPitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, fpsPitch));
+  fpsPitch = Math.max(
+    -Math.PI / 2 + 0.05,
+    Math.min(Math.PI / 2 - 0.05, fpsPitch)
+  );
   applyFpsRotation();
 };
 
@@ -525,12 +577,11 @@ const onContextMenu = (event: MouseEvent) => {
   raycaster.setFromCamera(pointer, camera);
 
   const hits = raycaster.intersectObjects(walkableMeshes, false);
-  if (!hits.length) return;
+  const feetY = camera.position.y - EYE_HEIGHT;
+  const floorHit = pickHorizontalFloorHit(hits, feetY);
+  if (!floorHit) return;
 
-  const target = resolveMoveTarget(
-    camera.position,
-    hits[0].point
-  );
+  const target = resolveMoveTarget(camera.position, floorHit.point);
   moveTarget.copy(target);
   hasMoveTarget = true;
 };
@@ -542,7 +593,7 @@ const init = () => {
   const height = containerRef.value.clientHeight;
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x87ceeb);
+  scene.background = new THREE.Color(SCENE_BACKGROUND);
 
   camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 1000);
   camera.position.set(15, 12, 15);
@@ -586,24 +637,8 @@ const init = () => {
   backLight.position.set(0, 15, -20);
   scene.add(backLight);
 
-  const hemisphereLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.8);
+  const hemisphereLight = new THREE.HemisphereLight(0x3a4458, 0x1a1a22, 0.65);
   scene.add(hemisphereLight);
-
-  const floorGeometry = new THREE.PlaneGeometry(200, 200);
-  const floorMaterial = new THREE.MeshStandardMaterial({
-    color: 0x4a5568,
-    roughness: 0.8,
-    metalness: 0.2,
-  });
-  floorMesh = new THREE.Mesh(floorGeometry, floorMaterial);
-  floorMesh.rotation.x = -Math.PI / 2;
-  floorMesh.position.y = -0.01;
-  floorMesh.receiveShadow = true;
-  scene.add(floorMesh);
-
-  gridHelper = new THREE.GridHelper(200, 40, 0x718096, 0x5a6778);
-  gridHelper.position.y = 0.01;
-  scene.add(gridHelper);
 
   renderer.domElement.addEventListener("pointerdown", onPointerDown, true);
   renderer.domElement.addEventListener("pointermove", onPointerMove, true);
@@ -663,29 +698,43 @@ const loadModels = async () => {
 
   const loader = new GLTFLoader();
   const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.6/");
+  dracoLoader.setDecoderPath(
+    "https://www.gstatic.com/draco/versioned/decoders/1.5.6/"
+  );
   loader.setDRACOLoader(dracoLoader);
 
   try {
-    const instrumentGltf = await loader.loadAsync(INSTRUMENT_MODEL);
+    const [sceneGltf, instrumentsGltf] = await Promise.all([
+      loader.loadAsync(SCENE_MODEL),
+      loader.loadAsync(INSTRUMENTS_MODEL),
+    ]);
 
-    instrumentModel = instrumentGltf.scene;
-    instrumentModel.name = "instrument";
+    environmentModel = sceneGltf.scene;
+    environmentModel.name = "environment";
+    scaleModelToMaxSize(environmentModel, MODEL_TARGET_MAX_SIZE);
+
+    environmentMeshes.length = 0;
+    collectMeshes(environmentModel, environmentMeshes);
+
+    instrumentsModel = instrumentsGltf.scene;
+    instrumentsModel.name = "instruments";
+    scaleModelToMaxSize(instrumentsModel, INSTRUMENTS_TARGET_MAX_SIZE, true);
+
     instrumentMeshes.length = 0;
-    instrumentModel.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        child.castShadow = true;
-        child.receiveShadow = true;
-        instrumentMeshes.push(child);
-      }
-    });
-    scene.add(instrumentModel);
+    collectMeshes(instrumentsModel, instrumentMeshes);
+    placeInstrumentsOnScene();
 
-    const instrumentBox = new THREE.Box3().setFromObject(instrumentModel);
-    instrumentCenter = instrumentBox.getCenter(new THREE.Vector3());
-    setupWalkableSurfaces(instrumentModel);
+    const contentGroup = new THREE.Group();
+    contentGroup.name = "factory-content";
+    contentGroup.add(environmentModel);
+    contentGroup.add(instrumentsModel);
+    scene.add(contentGroup);
 
-    const sceneSize = instrumentBox.getSize(new THREE.Vector3());
+    const combinedBox = new THREE.Box3().setFromObject(contentGroup);
+    instrumentCenter = combinedBox.getCenter(new THREE.Vector3());
+    setupWalkableSurfaces(contentGroup);
+
+    const sceneSize = combinedBox.getSize(new THREE.Vector3());
     const maxDim = Math.max(sceneSize.x, sceneSize.y, sceneSize.z);
     const distance = maxDim * 1.5;
 
@@ -719,7 +768,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   cancelAnimationFrame(animationId);
   clearHighlight();
-  disposeEnclosure();
   renderer?.domElement.removeEventListener("pointerdown", onPointerDown, true);
   renderer?.domElement.removeEventListener("pointermove", onPointerMove, true);
   renderer?.domElement.removeEventListener("pointerup", onPointerUp);
@@ -780,9 +828,7 @@ onBeforeUnmount(() => {
       <p v-if="isFirstPersonMode">
         🖱️ 左鍵拖曳環視 | 左鍵點擊物件 | 右鍵點擊地板前進
       </p>
-      <p v-else>
-        🖱️ 左鍵拖曳旋轉 | 左鍵點擊物件 | 右鍵拖曳平移 | 滾輪縮放
-      </p>
+      <p v-else>🖱️ 左鍵拖曳旋轉 | 左鍵點擊物件 | 右鍵拖曳平移 | 滾輪縮放</p>
     </div>
   </div>
 </template>
