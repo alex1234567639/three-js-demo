@@ -15,6 +15,7 @@ const selectedInstrument = ref<{
   description: string;
 } | null>(null);
 const tooltipPosition = ref({ x: 0, y: 0 });
+const showWallHighlight = ref(false);
 
 const SCENE_MODEL = "/models/factory/boomerang_hill_pool_or_theater_duel.glb";
 const INSTRUMENTS_MODEL = "/models/factory/instrument.glb";
@@ -37,6 +38,8 @@ const HIGHLIGHT_INTENSITY = 0.35;
 const AREA_PADDING_RATIO = 0.2;
 const AREA_PADDING_MIN = 4;
 const INTERIOR_MARGIN = 0.6;
+const WALL_VERTICAL_NORMAL_MAX = 0.3;
+const WALL_TRIANGLE_RATIO_MIN = 0.08;
 
 let renderer: THREE.WebGLRenderer | null = null;
 let scene: THREE.Scene | null = null;
@@ -48,6 +51,7 @@ let instrumentsModel: THREE.Object3D | null = null;
 const walkableMeshes: THREE.Mesh[] = [];
 const environmentMeshes: THREE.Mesh[] = [];
 const instrumentMeshes: THREE.Mesh[] = [];
+const wallMarkedMeshes: THREE.Mesh[] = [];
 const highlightedMeshes: THREE.Mesh[] = [];
 let instrumentCenter = new THREE.Vector3();
 interface WalkableArea {
@@ -286,6 +290,137 @@ const collectMeshes = (model: THREE.Object3D, target: THREE.Mesh[]) => {
     }
   });
 };
+
+const enforceFrontFaceRendering = (model: THREE.Object3D) => {
+  model.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+
+    const applyFrontSide = (material: THREE.Material) => {
+      material.side = THREE.FrontSide;
+    };
+
+    if (Array.isArray(child.material)) {
+      child.material.forEach(applyFrontSide);
+    } else {
+      applyFrontSide(child.material);
+    }
+  });
+};
+
+const markHeuristicWalls = (model: THREE.Object3D) => {
+  const wallTint = new THREE.Color(1.65, 0.5, 0.35);
+  const neutral = new THREE.Color(1, 1, 1);
+  const faceNormal = new THREE.Vector3();
+  const vertexA = new THREE.Vector3();
+  const vertexB = new THREE.Vector3();
+  const vertexC = new THREE.Vector3();
+  const normalMatrix = new THREE.Matrix3();
+
+  model.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+
+    const mesh = child;
+    const geometry = mesh.geometry;
+    const position = geometry.attributes.position;
+    if (!position) return;
+
+    if (!geometry.attributes.normal) {
+      geometry.computeVertexNormals();
+    }
+
+    const normals = geometry.attributes.normal;
+    const index = geometry.index;
+    const triangleCount = index ? index.count / 3 : position.count / 3;
+    if (triangleCount === 0) return;
+
+    mesh.updateWorldMatrix(true, false);
+    normalMatrix.getNormalMatrix(mesh.matrixWorld);
+
+    const colors = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) {
+      neutral.toArray(colors, i * 3);
+    }
+
+    let wallTriangles = 0;
+
+    for (let tri = 0; tri < triangleCount; tri++) {
+      const a = index ? index.getX(tri * 3) : tri * 3;
+      const b = index ? index.getX(tri * 3 + 1) : tri * 3 + 1;
+      const c = index ? index.getX(tri * 3 + 2) : tri * 3 + 2;
+
+      faceNormal.fromBufferAttribute(normals, a);
+      faceNormal.applyMatrix3(normalMatrix).normalize();
+
+      if (Math.abs(faceNormal.y) > WALL_VERTICAL_NORMAL_MAX) continue;
+
+      vertexA.fromBufferAttribute(position, a).applyMatrix4(mesh.matrixWorld);
+      vertexB.fromBufferAttribute(position, b).applyMatrix4(mesh.matrixWorld);
+      vertexC.fromBufferAttribute(position, c).applyMatrix4(mesh.matrixWorld);
+
+      const minY = Math.min(vertexA.y, vertexB.y, vertexC.y);
+      const maxY = Math.max(vertexA.y, vertexB.y, vertexC.y);
+      const ySpan = maxY - minY;
+      const xzSpan = Math.max(
+        Math.hypot(vertexA.x - vertexB.x, vertexA.z - vertexB.z),
+        Math.hypot(vertexB.x - vertexC.x, vertexB.z - vertexC.z),
+        Math.hypot(vertexC.x - vertexA.x, vertexC.z - vertexA.z)
+      );
+
+      if (ySpan < 0.25 || ySpan < xzSpan * 0.35) continue;
+
+      wallTriangles++;
+      for (const vertexIndex of [a, b, c]) {
+        wallTint.toArray(colors, vertexIndex * 3);
+      }
+    }
+
+    if (wallTriangles / triangleCount < WALL_TRIANGLE_RATIO_MIN) return;
+
+    const wallColors = new THREE.BufferAttribute(colors, 3);
+
+    const createHighlightMaterial = (material: THREE.Material) => {
+      const clone = material.clone();
+      clone.vertexColors = true;
+      clone.side = THREE.FrontSide;
+      return clone;
+    };
+
+    mesh.userData.heuristicWallMarked = true;
+    mesh.userData.wallMeshData = {
+      originalMaterial: mesh.material,
+      highlightMaterial: Array.isArray(mesh.material)
+        ? mesh.material.map(createHighlightMaterial)
+        : createHighlightMaterial(mesh.material),
+      wallColors,
+    };
+    wallMarkedMeshes.push(mesh);
+  });
+};
+
+const applyWallHighlightVisibility = (visible: boolean) => {
+  for (const mesh of wallMarkedMeshes) {
+    const data = mesh.userData.wallMeshData as
+      | {
+          originalMaterial: THREE.Material | THREE.Material[];
+          highlightMaterial: THREE.Material | THREE.Material[];
+          wallColors: THREE.BufferAttribute;
+        }
+      | undefined;
+    if (!data) continue;
+
+    if (visible) {
+      mesh.geometry.setAttribute("color", data.wallColors.clone());
+      mesh.material = data.highlightMaterial;
+    } else {
+      mesh.geometry.deleteAttribute("color");
+      mesh.material = data.originalMaterial;
+    }
+  }
+};
+
+watch(showWallHighlight, (visible) => {
+  applyWallHighlightVisibility(visible);
+});
 
 const getWorldFaceNormal = (hit: THREE.Intersection) => {
   if (!hit.face) return null;
@@ -577,11 +712,15 @@ const onContextMenu = (event: MouseEvent) => {
   raycaster.setFromCamera(pointer, camera);
 
   const hits = raycaster.intersectObjects(walkableMeshes, false);
+  if (!hits.length) return;
+
   const feetY = camera.position.y - EYE_HEIGHT;
   const floorHit = pickHorizontalFloorHit(hits, feetY);
   if (!floorHit) return;
 
   const target = resolveMoveTarget(camera.position, floorHit.point);
+  if (target.distanceToSquared(camera.position) < 0.0001) return;
+
   moveTarget.copy(target);
   hasMoveTarget = true;
 };
@@ -712,6 +851,10 @@ const loadModels = async () => {
     environmentModel = sceneGltf.scene;
     environmentModel.name = "environment";
     scaleModelToMaxSize(environmentModel, MODEL_TARGET_MAX_SIZE);
+    wallMarkedMeshes.length = 0;
+    showWallHighlight.value = false;
+    markHeuristicWalls(environmentModel);
+    enforceFrontFaceRendering(environmentModel);
 
     environmentMeshes.length = 0;
     collectMeshes(environmentModel, environmentMeshes);
@@ -805,6 +948,10 @@ onBeforeUnmount(() => {
       >
         {{ isFirstPersonMode ? "退出第一人稱" : "進入第一人稱" }}
       </button>
+      <label class="factory-page__wall-toggle">
+        <input v-model="showWallHighlight" type="checkbox" />
+        <span>顯示牆壁提示</span>
+      </label>
     </div>
 
     <div
@@ -909,6 +1056,32 @@ onBeforeUnmount(() => {
   top: 16px;
   right: 16px;
   z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.factory-page__wall-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.factory-page__wall-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: #ff6644;
+  cursor: pointer;
 }
 
 .factory-page__action-btn {
