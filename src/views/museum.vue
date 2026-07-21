@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { DecalGeometry } from "three/examples/jsm/geometries/DecalGeometry.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 
@@ -11,7 +12,10 @@ const HORIZONTAL_NORMAL_THRESHOLD = 0.7;
 const FLOOR_STEP_UP = 0.6;
 const FLOOR_STEP_DOWN = 2.5;
 const FPS_MOVE_SPEED = 6;
+const FPS_WALK_SPEED = 4;
 const FPS_LOOK_SENSITIVITY = 0.002;
+const WALL_COLLISION_RADIUS = 0.35;
+const WALL_NORMAL_MAX_Y = 0.6;
 const CLICK_THRESHOLD = 5;
 const HIGHLIGHT_COLOR = new THREE.Color(0x4488ff);
 const HIGHLIGHT_INTENSITY = 0.35;
@@ -20,11 +24,38 @@ const MINIMAP_MAX_SIZE = 340;
 const MINIMAP_MARGIN = 16;
 const MINIMAP_LAYER = 1;
 const MINIMAP_SLICE_ABOVE_FEET = 2.1;
+const WEAPON_LAYER = 2;
+const WEAPON_BASE_POSITION = new THREE.Vector3(0.24, -0.22, -0.5);
+const BULLET_SPEED = 40;
+const BULLET_MAX_DISTANCE = 80;
+const BULLET_RADIUS = 0.035;
+const FIRE_COOLDOWN_MS = 160;
+const BULLET_HOLE_SIZE = 0.09;
+const MAX_BULLET_HOLES = 150;
+const GRENADE_RADIUS = 0.09;
+const GRENADE_THROW_SPEED = 8;
+const GRENADE_UPWARD_SPEED = 3.5;
+const GRENADE_FUSE_SECONDS = 2.5;
+const GRENADE_GRAVITY = 9.8;
+const GRENADE_BOUNCE = 0.45;
+const EXPLOSION_DURATION = 0.45;
+const EXPLOSION_MAX_RADIUS = 2.5;
+const ZOMBIE_SPAWN_DELAY = 5;
+const ZOMBIE_FLASH_DURATION = 0.25;
+const ZOMBIE_SPEED = 0.8;
+const ZOMBIE_STOP_DISTANCE = 1.4;
+const ZOMBIE_SPAWN_DISTANCE = 12;
+const ZOMBIE_SPAWN_DISTANCE_JITTER = 6;
+const ZOMBIE_HEALTH = 3;
+const ZOMBIE_KILL_EXPLOSION_RADIUS = 3;
+const MAX_ZOMBIES = 15;
 
 const containerRef = ref<HTMLElement | null>(null);
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
 const isFirstPersonMode = ref(false);
+const isGunMode = ref(false);
+const zombieKills = ref(0);
 const selectedArtwork = ref<{
   name: string;
   title: string;
@@ -61,9 +92,12 @@ let orbitCameraState: {
 } | null = null;
 
 const raycaster = new THREE.Raycaster();
+// 殭屍身體位於 WEAPON_LAYER，需讓射線也能命中該 layer
+raycaster.layers.enable(WEAPON_LAYER);
 const pointer = new THREE.Vector2();
 const moveTarget = new THREE.Vector3();
 let hasMoveTarget = false;
+const pressedKeys = new Set<string>();
 let fpsYaw = 0;
 let fpsPitch = 0;
 let isLooking = false;
@@ -72,6 +106,68 @@ let lastMouseY = 0;
 let pointerDownX = 0;
 let pointerDownY = 0;
 let hasPointerDragged = false;
+
+interface Bullet {
+  mesh: THREE.Mesh;
+  direction: THREE.Vector3;
+  traveled: number;
+}
+interface Grenade {
+  mesh: THREE.Mesh;
+  velocity: THREE.Vector3;
+  fuse: number;
+}
+interface Explosion {
+  mesh: THREE.Mesh;
+  light: THREE.PointLight;
+  elapsed: number;
+}
+interface Zombie {
+  group: THREE.Group;
+  health: number;
+  marker: THREE.Mesh;
+  flash: number;
+}
+let weaponRig: THREE.Group | null = null;
+let weaponGroup: THREE.Group | null = null;
+let muzzlePoint: THREE.Object3D | null = null;
+let bulletsGroup: THREE.Group | null = null;
+const bullets: Bullet[] = [];
+let weaponRecoil = 0;
+let lastFireTime = 0;
+const bulletGeometry = new THREE.SphereGeometry(BULLET_RADIUS, 8, 8);
+const bulletMaterial = new THREE.MeshBasicMaterial({
+  color: 0xffdd66,
+  toneMapped: false,
+});
+const bulletHoleMaterial = new THREE.MeshBasicMaterial({
+  color: 0x080808,
+  transparent: true,
+  opacity: 0.9,
+  depthWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: -4,
+  toneMapped: false,
+});
+const bulletHoles: THREE.Mesh[] = [];
+let bulletHolesGroup: THREE.Group | null = null;
+const grenades: Grenade[] = [];
+const explosions: Explosion[] = [];
+let grenadesGroup: THREE.Group | null = null;
+const grenadeGeometry = new THREE.SphereGeometry(GRENADE_RADIUS, 14, 10);
+const grenadeMaterial = new THREE.MeshStandardMaterial({
+  color: 0x31402b,
+  metalness: 0.65,
+  roughness: 0.55,
+});
+const explosionGeometry = new THREE.SphereGeometry(1, 20, 14);
+const zombies: Zombie[] = [];
+const zombieColliders: THREE.Mesh[] = [];
+let zombiesGroup: THREE.Group | null = null;
+let zombieSpawnTimer = 0;
+let zombieDotRadius = 0.3;
+const ZOMBIE_DOT_COLOR = 0x33dd55;
+const ZOMBIE_HIT_COLOR = new THREE.Color(0xff2a2a);
 
 const tooltipStyle = computed(() => ({
   left: `${tooltipPosition.value.x + 24}px`,
@@ -265,6 +361,7 @@ const setupMinimap = () => {
   const maxDim = Math.max(size.x, size.z);
   const dotRadius = maxDim * 0.014;
   const fanRadius = maxDim * 0.035;
+  zombieDotRadius = maxDim * 0.02;
   const fanAngle = THREE.MathUtils.degToRad(70);
 
   const createFlatMarkerMesh = (
@@ -451,6 +548,714 @@ const resolveMoveTarget = (from: THREE.Vector3, point: THREE.Vector3) => {
   return target;
 };
 
+const onKeyDown = (event: KeyboardEvent) => {
+  if (!isFirstPersonMode.value) return;
+
+  const key = event.key.toLowerCase();
+  if (key === "f" && isGunMode.value && !event.repeat) {
+    throwGrenade();
+    event.preventDefault();
+    return;
+  }
+
+  if (key === "w" || key === "a" || key === "s" || key === "d") {
+    pressedKeys.add(key);
+    // 鍵盤移動時取消右鍵設定的目標點，避免互相拉扯
+    hasMoveTarget = false;
+    event.preventDefault();
+  }
+};
+
+const onKeyUp = (event: KeyboardEvent) => {
+  pressedKeys.delete(event.key.toLowerCase());
+};
+
+/** 檢查 from 到 to 的水平路徑上是否有牆面（近乎垂直的面）擋住 */
+const isWallBlocked = (from: THREE.Vector3, to: THREE.Vector3) => {
+  if (!walkableMeshes.length) return false;
+
+  const direction = new THREE.Vector3(to.x - from.x, 0, to.z - from.z);
+  const distance = direction.length();
+  if (distance < 1e-6) return false;
+  direction.divideScalar(distance);
+
+  // 從膝蓋與胸口兩個高度各射一條水平射線，避免矮牆或半高障礙被漏掉
+  const feetY = from.y - EYE_HEIGHT;
+  const sampleHeights = [feetY + 0.5, feetY + 1.1];
+
+  for (const y of sampleHeights) {
+    raycaster.set(new THREE.Vector3(from.x, y, from.z), direction);
+    raycaster.far = distance + WALL_COLLISION_RADIUS;
+
+    const hits = raycaster.intersectObjects(walkableMeshes, false);
+    for (const hit of hits) {
+      const normal = getWorldFaceNormal(hit);
+      if (normal && Math.abs(normal.y) < WALL_NORMAL_MAX_Y) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+/** 嘗試往 (dx, dz) 移動一步，成功回傳 true；會同時檢查牆面與地板 */
+const attemptStep = (dx: number, dz: number) => {
+  if (!camera) return false;
+
+  const next = new THREE.Vector3(
+    camera.position.x + dx,
+    camera.position.y,
+    camera.position.z + dz
+  );
+  clampToWalkableArea(next);
+
+  if (isWallBlocked(camera.position, next)) return false;
+
+  const floorY = getFloorHeightAt(next.x, next.z, camera.position.y);
+  if (floorY === null) return false;
+
+  next.y = floorY + EYE_HEIGHT;
+  camera.position.copy(next);
+  return true;
+};
+
+const updateKeyboardMovement = (delta: number) => {
+  if (!camera || !pressedKeys.size) return;
+
+  const forwardInput =
+    (pressedKeys.has("w") ? 1 : 0) - (pressedKeys.has("s") ? 1 : 0);
+  const rightInput =
+    (pressedKeys.has("d") ? 1 : 0) - (pressedKeys.has("a") ? 1 : 0);
+  if (!forwardInput && !rightInput) return;
+
+  // 以 yaw 求得地面上的前方與右方向量（忽略俯仰）
+  const sin = Math.sin(fpsYaw);
+  const cos = Math.cos(fpsYaw);
+  const moveX = -sin * forwardInput + cos * rightInput;
+  const moveZ = -cos * forwardInput - sin * rightInput;
+
+  const length = Math.hypot(moveX, moveZ);
+  const distance = FPS_WALK_SPEED * delta;
+  const stepX = (moveX / length) * distance;
+  const stepZ = (moveZ / length) * distance;
+
+  // 被牆擋住時改嘗試單軸移動，做出沿牆滑行的效果
+  if (attemptStep(stepX, stepZ)) return;
+  if (attemptStep(stepX, 0)) return;
+  attemptStep(0, stepZ);
+};
+
+/** 讓武器骨架跟隨相機位置與朝向（武器不能掛在相機下，因為相機不在場景圖中） */
+const syncWeaponRig = () => {
+  if (!weaponRig || !camera) return;
+  weaponRig.position.copy(camera.position);
+  weaponRig.quaternion.copy(camera.quaternion);
+};
+
+const createWeaponRig = () => {
+  if (!scene || !camera) return;
+
+  const metalMaterial = new THREE.MeshStandardMaterial({
+    color: 0x2b2f36,
+    metalness: 0.7,
+    roughness: 0.35,
+  });
+  const gripMaterial = new THREE.MeshStandardMaterial({
+    color: 0x1c1c22,
+    metalness: 0.2,
+    roughness: 0.8,
+  });
+
+  weaponGroup = new THREE.Group();
+
+  const slide = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.07, 0.3),
+    metalMaterial
+  );
+  slide.position.set(0, 0.03, -0.08);
+
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(0.055, 0.05, 0.24),
+    metalMaterial
+  );
+  frame.position.set(0, -0.02, -0.05);
+
+  const grip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, 0.16, 0.08),
+    gripMaterial
+  );
+  grip.position.set(0, -0.11, 0.03);
+  grip.rotation.x = -0.3;
+
+  const muzzleTip = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.016, 0.016, 0.05, 12),
+    metalMaterial
+  );
+  muzzleTip.rotation.x = Math.PI / 2;
+  muzzleTip.position.set(0, 0.03, -0.25);
+
+  const frontSight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.012, 0.02, 0.012),
+    metalMaterial
+  );
+  frontSight.position.set(0, 0.075, -0.2);
+
+  const rearSight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 0.018, 0.012),
+    metalMaterial
+  );
+  rearSight.position.set(0, 0.074, 0.05);
+
+  muzzlePoint = new THREE.Object3D();
+  muzzlePoint.position.set(0, 0.03, -0.3);
+
+  weaponGroup.add(slide, frame, grip, muzzleTip, frontSight, rearSight, muzzlePoint);
+  weaponGroup.position.copy(WEAPON_BASE_POSITION);
+
+  weaponRig = new THREE.Group();
+  weaponRig.name = "fps-weapon-rig";
+  weaponRig.add(weaponGroup);
+  // 武器與子彈放在專用 layer，避免出現在小地圖上
+  weaponRig.traverse((child) => child.layers.set(WEAPON_LAYER));
+
+  bulletsGroup = new THREE.Group();
+  bulletsGroup.name = "fps-bullets";
+
+  scene.add(weaponRig);
+  scene.add(bulletsGroup);
+  syncWeaponRig();
+};
+
+const clearBullets = () => {
+  bullets.forEach((bullet) => bulletsGroup?.remove(bullet.mesh));
+  bullets.length = 0;
+};
+
+const createBulletHole = (hit: THREE.Intersection) => {
+  if (
+    !scene ||
+    !(hit.object instanceof THREE.Mesh) ||
+    !hit.face
+  ) {
+    return;
+  }
+
+  if (!bulletHolesGroup) {
+    bulletHolesGroup = new THREE.Group();
+    bulletHolesGroup.name = "bullet-holes";
+    scene.add(bulletHolesGroup);
+  }
+
+  const normal = hit.face.normal.clone();
+  hit.object.updateWorldMatrix(true, false);
+  normal.transformDirection(hit.object.matrixWorld);
+
+  // 稍微往表面外側偏移，避免彈孔與原模型閃爍。
+  const position = hit.point.clone().addScaledVector(normal, 0.002);
+  const quaternion = new THREE.Quaternion().setFromUnitVectors(
+    new THREE.Vector3(0, 0, 1),
+    normal
+  );
+  const orientation = new THREE.Euler().setFromQuaternion(quaternion);
+  // 尺寸略微隨機，避免所有彈孔看起來完全相同。
+  const randomScale = THREE.MathUtils.randFloat(0.8, 1.2);
+  const size = new THREE.Vector3(
+    BULLET_HOLE_SIZE * randomScale,
+    BULLET_HOLE_SIZE * randomScale,
+    BULLET_HOLE_SIZE * 0.5
+  );
+
+  const hole = new THREE.Mesh(
+    new DecalGeometry(hit.object, position, orientation, size),
+    bulletHoleMaterial
+  );
+  hole.renderOrder = 10;
+  bulletHolesGroup.add(hole);
+  bulletHoles.push(hole);
+
+  if (bulletHoles.length > MAX_BULLET_HOLES) {
+    const oldest = bulletHoles.shift();
+    if (oldest) {
+      bulletHolesGroup.remove(oldest);
+      oldest.geometry.dispose();
+    }
+  }
+};
+
+const clearBulletHoles = () => {
+  bulletHoles.forEach((hole) => {
+    bulletHolesGroup?.remove(hole);
+    hole.geometry.dispose();
+  });
+  bulletHoles.length = 0;
+
+  if (scene && bulletHolesGroup) {
+    scene.remove(bulletHolesGroup);
+  }
+  bulletHolesGroup = null;
+};
+
+const ensureGrenadesGroup = () => {
+  if (!scene || grenadesGroup) return;
+  grenadesGroup = new THREE.Group();
+  grenadesGroup.name = "grenades-and-explosions";
+  scene.add(grenadesGroup);
+};
+
+const throwGrenade = () => {
+  if (!camera || !scene || !isGunMode.value) return;
+  ensureGrenadesGroup();
+  if (!grenadesGroup) return;
+
+  const direction = camera.getWorldDirection(new THREE.Vector3()).normalize();
+  const mesh = new THREE.Mesh(grenadeGeometry, grenadeMaterial);
+  mesh.position
+    .copy(camera.position)
+    .addScaledVector(direction, 0.45)
+    .add(new THREE.Vector3(0, -0.12, 0));
+  mesh.castShadow = true;
+  grenadesGroup.add(mesh);
+
+  const velocity = direction
+    .multiplyScalar(GRENADE_THROW_SPEED)
+    .add(new THREE.Vector3(0, GRENADE_UPWARD_SPEED, 0));
+  grenades.push({ mesh, velocity, fuse: GRENADE_FUSE_SECONDS });
+};
+
+const createExplosion = (position: THREE.Vector3) => {
+  ensureGrenadesGroup();
+  if (!grenadesGroup) return;
+
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xff8a20,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(explosionGeometry, material);
+  mesh.position.copy(position);
+  mesh.scale.setScalar(0.05);
+  mesh.renderOrder = 20;
+
+  const light = new THREE.PointLight(0xff6a18, 8, 8, 2);
+  light.position.copy(position);
+
+  grenadesGroup.add(mesh, light);
+  explosions.push({ mesh, light, elapsed: 0 });
+};
+
+const explodeGrenade = (index: number) => {
+  const grenade = grenades[index];
+  const blastCenter = grenade.mesh.position.clone();
+  createExplosion(blastCenter);
+  grenadesGroup?.remove(grenade.mesh);
+  grenades.splice(index, 1);
+
+  // 爆炸範圍內的殭屍一律消滅
+  const doomed = zombies.filter((zombie) => {
+    const center = zombie.group.position
+      .clone()
+      .add(new THREE.Vector3(0, 1, 0));
+    return center.distanceTo(blastCenter) <= ZOMBIE_KILL_EXPLOSION_RADIUS;
+  });
+  doomed.forEach(killZombie);
+};
+
+const updateGrenades = (delta: number) => {
+  for (let i = grenades.length - 1; i >= 0; i--) {
+    const grenade = grenades[i];
+    grenade.fuse -= delta;
+    if (grenade.fuse <= 0) {
+      explodeGrenade(i);
+      continue;
+    }
+
+    grenade.velocity.y -= GRENADE_GRAVITY * delta;
+    const displacement = grenade.velocity.clone().multiplyScalar(delta);
+    const distance = displacement.length();
+
+    if (distance > 0) {
+      const direction = displacement.clone().divideScalar(distance);
+      raycaster.set(grenade.mesh.position, direction);
+      raycaster.far = distance + GRENADE_RADIUS;
+      const hits = raycaster.intersectObjects(walkableMeshes, false);
+
+      if (hits.length) {
+        const hit = hits[0];
+        const normal = getWorldFaceNormal(hit);
+        if (normal) {
+          grenade.mesh.position
+            .copy(hit.point)
+            .addScaledVector(normal, GRENADE_RADIUS + 0.005);
+          grenade.velocity.reflect(normal).multiplyScalar(GRENADE_BOUNCE);
+
+          // 落地後逐漸停止水平滾動，避免永久彈跳。
+          if (normal.y > 0.65) {
+            grenade.velocity.x *= 0.8;
+            grenade.velocity.z *= 0.8;
+            if (Math.abs(grenade.velocity.y) < 0.5) grenade.velocity.y = 0;
+          }
+        }
+      } else {
+        grenade.mesh.position.add(displacement);
+      }
+    }
+
+    grenade.mesh.rotation.x += delta * 8;
+    grenade.mesh.rotation.z += delta * 5;
+  }
+
+  for (let i = explosions.length - 1; i >= 0; i--) {
+    const explosion = explosions[i];
+    explosion.elapsed += delta;
+    const progress = Math.min(explosion.elapsed / EXPLOSION_DURATION, 1);
+    const radius = THREE.MathUtils.lerp(0.05, EXPLOSION_MAX_RADIUS, progress);
+    explosion.mesh.scale.setScalar(radius);
+    (explosion.mesh.material as THREE.MeshBasicMaterial).opacity =
+      (1 - progress) * 0.9;
+    explosion.light.intensity = (1 - progress) * 8;
+
+    if (progress >= 1) {
+      grenadesGroup?.remove(explosion.mesh, explosion.light);
+      (explosion.mesh.material as THREE.Material).dispose();
+      explosions.splice(i, 1);
+    }
+  }
+};
+
+const clearGrenades = () => {
+  grenades.forEach((grenade) => grenadesGroup?.remove(grenade.mesh));
+  grenades.length = 0;
+
+  explosions.forEach((explosion) => {
+    grenadesGroup?.remove(explosion.mesh, explosion.light);
+    (explosion.mesh.material as THREE.Material).dispose();
+  });
+  explosions.length = 0;
+
+  if (scene && grenadesGroup) {
+    scene.remove(grenadesGroup);
+  }
+  grenadesGroup = null;
+};
+
+const createZombie = () => {
+  const group = new THREE.Group();
+
+  const skinMaterial = new THREE.MeshStandardMaterial({
+    color: 0x6b8f4e,
+    roughness: 0.85,
+  });
+  const clothMaterial = new THREE.MeshStandardMaterial({
+    color: 0x394150,
+    roughness: 0.9,
+  });
+
+  const addPart = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    x: number,
+    y: number,
+    z: number
+  ) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.userData.zombie = group;
+    // 身體放在武器 layer：主相機看得到，但不會出現在小地圖上
+    mesh.layers.set(WEAPON_LAYER);
+    group.add(mesh);
+    zombieColliders.push(mesh);
+    return mesh;
+  };
+
+  // 原點在腳底，模型往上堆疊（面朝 -Z）
+  addPart(new THREE.BoxGeometry(0.18, 0.7, 0.22), clothMaterial, -0.16, 0.35, 0);
+  addPart(new THREE.BoxGeometry(0.18, 0.7, 0.22), clothMaterial, 0.16, 0.35, 0);
+  addPart(new THREE.BoxGeometry(0.55, 0.6, 0.3), clothMaterial, 0, 1.0, 0);
+  addPart(new THREE.BoxGeometry(0.34, 0.34, 0.32), skinMaterial, 0, 1.52, 0);
+  // 雙臂向前伸（殭屍姿勢）
+  const armGeometry = new THREE.BoxGeometry(0.16, 0.16, 0.6);
+  addPart(armGeometry, skinMaterial, -0.28, 1.15, -0.32);
+  addPart(armGeometry, skinMaterial, 0.28, 1.15, -0.32);
+
+  // 小地圖綠點：僅小地圖相機看得到
+  const marker = new THREE.Mesh(
+    new THREE.CircleGeometry(zombieDotRadius, 20),
+    new THREE.MeshBasicMaterial({
+      color: ZOMBIE_DOT_COLOR,
+      depthTest: false,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  marker.rotation.x = -Math.PI / 2;
+  marker.position.y = 1;
+  marker.renderOrder = 995;
+  marker.layers.set(MINIMAP_LAYER);
+  group.add(marker);
+
+  group.userData.materials = [skinMaterial, clothMaterial];
+  return { group, marker };
+};
+
+const spawnZombie = () => {
+  if (!camera || !scene) return;
+  if (zombies.length >= MAX_ZOMBIES) return;
+
+  if (!zombiesGroup) {
+    zombiesGroup = new THREE.Group();
+    zombiesGroup.name = "zombies";
+    scene.add(zombiesGroup);
+  }
+
+  // 隨機方位、隨機距離環繞玩家生成
+  const angle = Math.random() * Math.PI * 2;
+  const distance =
+    ZOMBIE_SPAWN_DISTANCE + Math.random() * ZOMBIE_SPAWN_DISTANCE_JITTER;
+  const spawnX = camera.position.x + Math.cos(angle) * distance;
+  const spawnZ = camera.position.z + Math.sin(angle) * distance;
+  const floorY = getFloorHeightAt(spawnX, spawnZ);
+  const feetY = floorY ?? camera.position.y - EYE_HEIGHT;
+
+  const { group, marker } = createZombie();
+  group.position.set(spawnX, feetY, spawnZ);
+  zombiesGroup.add(group);
+  zombies.push({ group, health: ZOMBIE_HEALTH, marker, flash: 0 });
+};
+
+const disposeZombie = (zombie: Zombie) => {
+  zombiesGroup?.remove(zombie.group);
+  zombie.group.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    child.geometry.dispose();
+    const index = zombieColliders.indexOf(child);
+    if (index !== -1) zombieColliders.splice(index, 1);
+  });
+  (zombie.marker.material as THREE.Material).dispose();
+  const materials = zombie.group.userData.materials as THREE.Material[];
+  materials?.forEach((material) => material.dispose());
+};
+
+const killZombie = (zombie: Zombie) => {
+  const index = zombies.indexOf(zombie);
+  if (index === -1) return;
+
+  createExplosion(
+    zombie.group.position.clone().add(new THREE.Vector3(0, 1, 0))
+  );
+  disposeZombie(zombie);
+  zombies.splice(index, 1);
+  zombieKills.value += 1;
+};
+
+/** 對子彈命中的 mesh 造成傷害，回傳是否命中殭屍 */
+const damageZombieByMesh = (mesh: THREE.Object3D) => {
+  const group = mesh.userData.zombie as THREE.Group | undefined;
+  if (!group) return false;
+
+  const zombie = zombies.find((z) => z.group === group);
+  if (!zombie) return false;
+
+  zombie.health -= 1;
+  if (zombie.health <= 0) {
+    killZombie(zombie);
+    return true;
+  }
+
+  // 被擊中但未死亡：觸發一次紅色閃爍
+  zombie.flash = ZOMBIE_FLASH_DURATION;
+  return true;
+};
+
+const updateZombies = (delta: number) => {
+  // 固定間隔生成殭屍（不限數量與方位）
+  zombieSpawnTimer -= delta;
+  if (zombieSpawnTimer <= 0) {
+    spawnZombie();
+    zombieSpawnTimer = ZOMBIE_SPAWN_DELAY;
+  }
+
+  if (!camera) return;
+
+  for (const zombie of zombies) {
+    const toPlayer = new THREE.Vector3(
+      camera.position.x - zombie.group.position.x,
+      0,
+      camera.position.z - zombie.group.position.z
+    );
+    const horizontalDistance = toPlayer.length();
+
+    // 受擊紅色閃爍：以自發光強度淡出，呈現半透明紅光效果
+    if (zombie.flash > 0) {
+      zombie.flash = Math.max(0, zombie.flash - delta);
+      const intensity = zombie.flash / ZOMBIE_FLASH_DURATION;
+      const materials = zombie.group.userData.materials as
+        | THREE.MeshStandardMaterial[]
+        | undefined;
+      materials?.forEach((material) => {
+        material.emissive.copy(ZOMBIE_HIT_COLOR);
+        material.emissiveIntensity = intensity;
+      });
+    }
+
+    // 面向玩家
+    zombie.group.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
+
+    if (horizontalDistance > ZOMBIE_STOP_DISTANCE) {
+      toPlayer.normalize();
+      const stepX = zombie.group.position.x + toPlayer.x * ZOMBIE_SPEED * delta;
+      const stepZ = zombie.group.position.z + toPlayer.z * ZOMBIE_SPEED * delta;
+      const floorY = getFloorHeightAt(
+        stepX,
+        stepZ,
+        zombie.group.position.y + EYE_HEIGHT
+      );
+      zombie.group.position.set(
+        stepX,
+        floorY ?? zombie.group.position.y,
+        stepZ
+      );
+    }
+  }
+};
+
+const clearZombies = () => {
+  zombies.forEach(disposeZombie);
+  zombies.length = 0;
+  zombieColliders.length = 0;
+
+  if (scene && zombiesGroup) {
+    scene.remove(zombiesGroup);
+  }
+  zombiesGroup = null;
+  zombieSpawnTimer = 0;
+};
+
+const removeWeaponRig = () => {
+  clearBullets();
+
+  if (scene && bulletsGroup) {
+    scene.remove(bulletsGroup);
+  }
+  bulletsGroup = null;
+
+  if (scene && weaponRig) {
+    scene.remove(weaponRig);
+    weaponRig.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      child.geometry.dispose();
+      (child.material as THREE.Material).dispose();
+    });
+  }
+  weaponRig = null;
+  weaponGroup = null;
+  muzzlePoint = null;
+  weaponRecoil = 0;
+};
+
+const enableGunMode = () => {
+  if (!isFirstPersonMode.value || isGunMode.value) return;
+  createWeaponRig();
+  clearSelection();
+  // 槍戰模式只用 WASD 移動，取消進行中的點地移動
+  hasMoveTarget = false;
+  zombieKills.value = 0;
+  zombieSpawnTimer = ZOMBIE_SPAWN_DELAY;
+  isGunMode.value = true;
+};
+
+const disableGunMode = () => {
+  if (!isGunMode.value) return;
+  removeWeaponRig();
+  clearBulletHoles();
+  clearGrenades();
+  clearZombies();
+  isGunMode.value = false;
+};
+
+const toggleGunMode = () => {
+  if (isGunMode.value) {
+    disableGunMode();
+  } else {
+    enableGunMode();
+  }
+};
+
+const shootBullet = () => {
+  if (!camera || !bulletsGroup || !muzzlePoint) return;
+
+  const now = performance.now();
+  if (now - lastFireTime < FIRE_COOLDOWN_MS) return;
+  lastFireTime = now;
+  weaponRecoil = 1;
+
+  syncWeaponRig();
+  weaponRig?.updateMatrixWorld(true);
+
+  const origin = muzzlePoint.getWorldPosition(new THREE.Vector3());
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+
+  const mesh = new THREE.Mesh(bulletGeometry, bulletMaterial);
+  mesh.position.copy(origin);
+  mesh.layers.set(WEAPON_LAYER);
+  bulletsGroup.add(mesh);
+  bullets.push({ mesh, direction, traveled: 0 });
+};
+
+const updateWeapon = (delta: number) => {
+  if (!weaponRig || !weaponGroup) return;
+  syncWeaponRig();
+
+  // 後座力：往後縮並微微上抬，隨時間衰減
+  weaponRecoil *= Math.exp(-12 * delta);
+  weaponGroup.position.z = WEAPON_BASE_POSITION.z + weaponRecoil * 0.09;
+  weaponGroup.rotation.x = weaponRecoil * 0.18;
+};
+
+const updateBullets = (delta: number) => {
+  if (!bullets.length) return;
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const bullet = bullets[i];
+    const stepDistance = BULLET_SPEED * delta;
+    bullet.traveled += stepDistance;
+
+    // 先檢查是否命中殭屍
+    if (zombieColliders.length) {
+      raycaster.set(bullet.mesh.position, bullet.direction);
+      raycaster.far = stepDistance + BULLET_RADIUS;
+      const zombieHits = raycaster.intersectObjects(zombieColliders, false);
+      if (zombieHits.length && damageZombieByMesh(zombieHits[0].object)) {
+        bulletsGroup?.remove(bullet.mesh);
+        bullets.splice(i, 1);
+        continue;
+      }
+    }
+
+    // 再檢查是否命中場景（產生彈孔）
+    raycaster.set(bullet.mesh.position, bullet.direction);
+    raycaster.far = stepDistance + BULLET_RADIUS;
+    const hits = raycaster.intersectObjects(walkableMeshes, false);
+
+    if (hits.length) {
+      createBulletHole(hits[0]);
+      bulletsGroup?.remove(bullet.mesh);
+      bullets.splice(i, 1);
+      continue;
+    }
+
+    if (bullet.traveled > BULLET_MAX_DISTANCE) {
+      bulletsGroup?.remove(bullet.mesh);
+      bullets.splice(i, 1);
+      continue;
+    }
+    bullet.mesh.position.addScaledVector(bullet.direction, stepDistance);
+  }
+};
+
 const setFpsCameraAtCenter = () => {
   if (!camera) return;
 
@@ -484,6 +1289,7 @@ const enterFirstPersonMode = () => {
   isFirstPersonMode.value = true;
   hasMoveTarget = false;
   isLooking = false;
+  pressedKeys.clear();
   setFpsCameraAtCenter();
   if (playerMarker) {
     playerMarker.visible = true;
@@ -499,6 +1305,8 @@ const exitFirstPersonMode = () => {
     camera.lookAt(controls.target);
   }
 
+  disableGunMode();
+
   camera.rotation.order = "XYZ";
   camera.rotation.set(0, 0, 0);
   controls.enabled = true;
@@ -506,6 +1314,7 @@ const exitFirstPersonMode = () => {
   isFirstPersonMode.value = false;
   isLooking = false;
   hasMoveTarget = false;
+  pressedKeys.clear();
   if (playerMarker) {
     playerMarker.visible = false;
   }
@@ -520,6 +1329,14 @@ const toggleFirstPersonMode = () => {
 };
 
 const onPointerDown = (event: PointerEvent) => {
+  // 槍戰模式下右鍵按下即射擊
+  if (event.button === 2 && isFirstPersonMode.value && isGunMode.value) {
+    event.preventDefault();
+    event.stopPropagation();
+    shootBullet();
+    return;
+  }
+
   if (event.button !== 0) return;
 
   pointerDownX = event.clientX;
@@ -574,7 +1391,8 @@ const onPointerUp = (event: PointerEvent) => {
     }
   }
 
-  if (shouldPick) {
+  // 槍戰模式下不做展品點選
+  if (shouldPick && !isGunMode.value) {
     pickArtwork(event.clientX, event.clientY);
   }
 };
@@ -583,6 +1401,10 @@ const onContextMenu = (event: MouseEvent) => {
   if (!isFirstPersonMode.value || !camera || !walkableMeshes.length) return;
 
   event.preventDefault();
+
+  // 槍戰模式下右鍵已改為射擊，不做點地移動（移動僅靠 WASD）
+  if (isGunMode.value) return;
+
   updatePointerFromClient(event.clientX, event.clientY);
   raycaster.setFromCamera(pointer, camera);
   raycaster.far = Infinity;
@@ -612,6 +1434,7 @@ const init = () => {
 
   camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 2000);
   camera.position.set(10, 8, 10);
+  camera.layers.enable(WEAPON_LAYER);
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(width, height);
@@ -648,6 +1471,8 @@ const init = () => {
   renderer.domElement.addEventListener("pointerup", onPointerUp);
   renderer.domElement.addEventListener("pointerleave", onPointerUp);
   renderer.domElement.addEventListener("contextmenu", onContextMenu);
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
 
   resizeObserver = new ResizeObserver(() => {
     if (!containerRef.value || !renderer || !camera) return;
@@ -671,15 +1496,29 @@ const init = () => {
     if (isFirstPersonMode.value && camera) {
       if (hasMoveTarget) {
         const step = 1 - Math.exp(-FPS_MOVE_SPEED * delta);
-        camera.position.lerp(moveTarget, step);
-        clampToWalkableArea(camera.position);
+        const next = camera.position.clone().lerp(moveTarget, step);
+        clampToWalkableArea(next);
 
-        if (camera.position.distanceTo(moveTarget) < 0.05) {
-          camera.position.copy(moveTarget);
+        // 路徑被牆擋住時停止前進
+        if (isWallBlocked(camera.position, next)) {
           hasMoveTarget = false;
+        } else {
+          camera.position.copy(next);
+
+          if (camera.position.distanceTo(moveTarget) < 0.05) {
+            camera.position.copy(moveTarget);
+            hasMoveTarget = false;
+          }
         }
       }
+      updateKeyboardMovement(delta);
       applyFpsRotation();
+      updateWeapon(delta);
+      updateBullets(delta);
+      updateGrenades(delta);
+      if (isGunMode.value) {
+        updateZombies(delta);
+      }
     } else {
       controls?.update();
     }
@@ -778,6 +1617,19 @@ onBeforeUnmount(() => {
   renderer?.domElement.removeEventListener("pointerup", onPointerUp);
   renderer?.domElement.removeEventListener("pointerleave", onPointerUp);
   renderer?.domElement.removeEventListener("contextmenu", onContextMenu);
+  window.removeEventListener("keydown", onKeyDown);
+  window.removeEventListener("keyup", onKeyUp);
+
+  removeWeaponRig();
+  clearBulletHoles();
+  clearGrenades();
+  clearZombies();
+  bulletGeometry.dispose();
+  bulletMaterial.dispose();
+  bulletHoleMaterial.dispose();
+  grenadeGeometry.dispose();
+  grenadeMaterial.dispose();
+  explosionGeometry.dispose();
 
   if (playerMarker && scene) {
     scene.remove(playerMarker);
@@ -829,6 +1681,15 @@ onBeforeUnmount(() => {
 
     <div class="museum-page__actions" v-if="!isLoading && !loadError">
       <button
+        v-if="isFirstPersonMode"
+        type="button"
+        class="museum-page__action-btn"
+        :class="{ 'museum-page__action-btn--gun': isGunMode }"
+        @click="toggleGunMode"
+      >
+        {{ isGunMode ? "收起手槍" : "槍戰模式" }}
+      </button>
+      <button
         type="button"
         class="museum-page__action-btn"
         :class="{ 'museum-page__action-btn--active': isFirstPersonMode }"
@@ -836,6 +1697,12 @@ onBeforeUnmount(() => {
       >
         {{ isFirstPersonMode ? "退出第一人稱" : "進入第一人稱" }}
       </button>
+    </div>
+
+    <div v-if="isGunMode" class="museum-page__crosshair"></div>
+
+    <div v-if="isGunMode" class="museum-page__kill-count">
+      🧟 消滅殭屍：{{ zombieKills }}
     </div>
 
     <div
@@ -867,8 +1734,11 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="museum-page__controls-hint" v-if="!isLoading && !loadError">
-      <p v-if="isFirstPersonMode">
-        🖱️ 左鍵拖曳環視 | 左鍵點擊展品 | 右鍵點擊地板前進
+      <p v-if="isFirstPersonMode && isGunMode">
+        🔫 右鍵射擊 | F 投擲手榴彈 | 左鍵拖曳環視 | ⌨️ WASD 移動 | 🧟 小心殭屍！
+      </p>
+      <p v-else-if="isFirstPersonMode">
+        🖱️ 左鍵拖曳環視 | 左鍵點擊展品 | 右鍵點擊地板前進 | ⌨️ WASD 移動
       </p>
       <p v-else>🖱️ 左鍵拖曳旋轉 | 左鍵點擊展品 | 右鍵拖曳平移 | 滾輪縮放</p>
     </div>
@@ -950,7 +1820,67 @@ onBeforeUnmount(() => {
   position: absolute;
   top: 16px;
   right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   z-index: 30;
+}
+
+.museum-page__action-btn--gun {
+  background: rgba(255, 120, 60, 0.25);
+  border-color: rgba(255, 120, 60, 0.6);
+  color: #ffb380;
+}
+
+.museum-page__crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 35;
+}
+
+.museum-page__crosshair::before,
+.museum-page__crosshair::after {
+  content: "";
+  position: absolute;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.museum-page__crosshair::before {
+  left: 50%;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  transform: translateX(-50%);
+}
+
+.museum-page__crosshair::after {
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.museum-page__kill-count {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border: 1px solid rgba(120, 200, 90, 0.5);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  color: #b6e89a;
+  font-size: 14px;
+  font-weight: 600;
+  z-index: 35;
+  pointer-events: none;
 }
 
 .museum-page__action-btn {
