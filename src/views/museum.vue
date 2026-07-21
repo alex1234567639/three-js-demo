@@ -79,7 +79,10 @@ let modelCenter = new THREE.Vector3();
 let minimapCamera: THREE.OrthographicCamera | null = null;
 let playerMarker: THREE.Group | null = null;
 let minimapBounds: THREE.Box3 | null = null;
-const minimapViewport = ref({ width: MINIMAP_MAX_SIZE, height: MINIMAP_MAX_SIZE });
+const minimapViewport = ref({
+  width: MINIMAP_MAX_SIZE,
+  height: MINIMAP_MAX_SIZE,
+});
 
 interface WalkableArea {
   bounds: THREE.Box3;
@@ -709,7 +712,15 @@ const createWeaponRig = () => {
   muzzlePoint = new THREE.Object3D();
   muzzlePoint.position.set(0, 0.03, -0.3);
 
-  weaponGroup.add(slide, frame, grip, muzzleTip, frontSight, rearSight, muzzlePoint);
+  weaponGroup.add(
+    slide,
+    frame,
+    grip,
+    muzzleTip,
+    frontSight,
+    rearSight,
+    muzzlePoint
+  );
   weaponGroup.position.copy(WEAPON_BASE_POSITION);
 
   weaponRig = new THREE.Group();
@@ -732,11 +743,7 @@ const clearBullets = () => {
 };
 
 const createBulletHole = (hit: THREE.Intersection) => {
-  if (
-    !scene ||
-    !(hit.object instanceof THREE.Mesh) ||
-    !hit.face
-  ) {
+  if (!scene || !(hit.object instanceof THREE.Mesh) || !hit.face) {
     return;
   }
 
@@ -972,7 +979,13 @@ const createZombie = () => {
   };
 
   // 原點在腳底，模型往上堆疊（面朝 -Z）
-  addPart(new THREE.BoxGeometry(0.18, 0.7, 0.22), clothMaterial, -0.16, 0.35, 0);
+  addPart(
+    new THREE.BoxGeometry(0.18, 0.7, 0.22),
+    clothMaterial,
+    -0.16,
+    0.35,
+    0
+  );
   addPart(new THREE.BoxGeometry(0.18, 0.7, 0.22), clothMaterial, 0.16, 0.35, 0);
   addPart(new THREE.BoxGeometry(0.55, 0.6, 0.3), clothMaterial, 0, 1.0, 0);
   addPart(new THREE.BoxGeometry(0.34, 0.34, 0.32), skinMaterial, 0, 1.52, 0);
