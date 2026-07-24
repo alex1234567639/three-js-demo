@@ -1,0 +1,13 @@
+---
+description: 專案總覽與文件入口；接續開發或不明上下文時套用
+alwaysApply: true
+---
+
+# three-js-demo 專案上下文
+
+- 這是 Vue 3 + Vite + Three.js 的多頁 3D demo／工具專案。
+- 先讀 `AGENTS.md`（架構／路由／慣例）與 `README.md`（功能清單）。
+- UI token 與元件狀態以 `DesignSystem.md` 為準；GLB 規範見 `docs/GLB-MODEL-REQUIREMENTS.md`。
+- 套件管理只用 pnpm；路徑別名 `@/` 對應 `src/`（勿恢復已棄用的 `baseUrl`）。
+- 可複用 Three 邏輯放 `src/composables/`；離開頁面要 dispose WebGL 資源。
+- `museum.vue`、`factory.vue` 為大型單檔場景，改動宜小步並可手動驗證。

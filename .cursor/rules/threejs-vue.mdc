@@ -1,0 +1,14 @@
+---
+description: Vue + Three.js 場景與 composable 實作慣例
+globs: src/**/*.{ts,vue}
+alwaysApply: false
+---
+
+# Vue + Three.js 慣例
+
+- 場景生命週期（renderer / scene / camera / controls / rAF）優先封在 composable，view 保持薄。
+- `onUnmounted`（或對等清理）必須：`cancelAnimationFrame`、`dispose` geometry／material／renderer、移除 dom、`URL.revokeObjectURL`（若用過 blob）。
+- 載入 GLB 沿用現有 `GLTFLoader` + `DRACOLoader` 模式；公開資源放 `public/models/`。
+- 互動狀態（選取、爆裂、棋盤）參考 `useModelInteraction`、`useModelExplode`、`useChessDrag`，避免另起平行實作。
+- 匯出 JSON 若有 `version` 欄位，變更 schema 時 bump version 或保持向後相容（見 `EditorSceneExport`、`PathEditorExport`）。
+- 新增路由時同步更新 `src/router/index.ts`、`README.md`、`AGENTS.md`。

@@ -12,9 +12,8 @@
     "resolveJsonModule": true, // 允許引入 .json 檔案
     "isolatedModules": true,
     "skipLibCheck": true, // 跳過類型檢查 node_modules
-    "baseUrl": ".", // 路徑別名起點
     "paths": {
-      "@/*": ["src/*"] // 路徑別名 @ 對應 src/
+      "@/*": ["./src/*"] // 路徑別名 @ 對應 src/（相對 tsconfig 所在目錄）
     },
     "types": ["vite/client"] // 讓 import.meta.env 可用
   },

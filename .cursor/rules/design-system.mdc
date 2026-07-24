@@ -1,0 +1,13 @@
+---
+description: UI 實作時套用設計系統 token 與元件狀態
+globs: src/**/*.{vue,css}
+alwaysApply: false
+---
+
+# 設計系統
+
+實作或修改表單、按鈕、輸入框等 UI 時，遵守根目錄 `DesignSystem.md`：
+
+- 顏色／間距／圓角／字級使用文件中的 token，勿隨意硬編碼新色碼。
+- 元件狀態（default／hover／active／disabled／error）與無障礙規則以該文件為準。
+- 既有深色 3D 場景 overlay（museum／factory 提示列等）可維持現狀；**新增**一般產品 UI 請跟設計系統。
