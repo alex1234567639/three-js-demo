@@ -42,6 +42,11 @@ const routes: Array<RouteRecordRaw> = [
     component: () => import("../views/museum.vue"),
   },
   {
+    path: "/ply-model",
+    name: "PlyModel",
+    component: () => import("../views/ply-model.vue"),
+  },
+  {
     path: "/:catchAll(.*)",
     redirect: "/",
   },

@@ -9,12 +9,12 @@
 
 ## 開始前必讀
 
-| 文件 | 用途 |
-|------|------|
-| `README.md` | 功能清單、路由、啟動方式 |
-| `docs/GLB-MODEL-REQUIREMENTS.md` | GLB 命名／結構規範 |
-| `DesignSystem.md` | UI token、元件狀態、無障礙 |
-| `.cursor/rules/` | Cursor 專案規則（慣例與約束） |
+| 文件                             | 用途                          |
+| -------------------------------- | ----------------------------- |
+| `README.md`                      | 功能清單、路由、啟動方式      |
+| `docs/GLB-MODEL-REQUIREMENTS.md` | GLB 命名／結構規範            |
+| `DesignSystem.md`                | UI token、元件狀態、無障礙    |
+| `.cursor/rules/`                 | Cursor 專案規則（慣例與約束） |
 
 ## 目錄速覽
 
@@ -31,15 +31,16 @@ public/models/    # 靜態 GLB 等資源
 
 ## 路由 → 實作
 
-| Path | View | 主要邏輯 |
-|------|------|----------|
-| `/` | `views/index.vue` | `BuildingViewer` + `useBuildingViewer` / `useModelInteraction` / `useModelExplode` |
-| `/import` | `views/import.vue` | 同上，可上傳 GLB/GLTF |
-| `/chess` | `views/chess.vue` | `ChessViewer` + `useChessViewer` / `useChessDrag` / `chessEngine` / `chessAi` |
-| `/editor` | `views/editor.vue` | `EditorViewer` + `useEditorViewer`（擺放／Transform／JSON 匯出入） |
-| `/path-editor` | `views/path-editor.vue` | `PathEditor` + `usePathEditor`（路徑點、連線、樓層平面） |
-| `/factory` | `views/factory.vue` | 場景內邏輯較集中（第一人稱、儀器點選）；資料 `config/factoryInstrumentInfo` |
-| `/museum` | `views/museum.vue` | 大型單檔場景（導覽 FPS、小地圖、展品、槍戰／殭屍模式等） |
+| Path           | View                    | 主要邏輯                                                                           |
+| -------------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| `/`            | `views/index.vue`       | `BuildingViewer` + `useBuildingViewer` / `useModelInteraction` / `useModelExplode` |
+| `/import`      | `views/import.vue`      | 同上，可上傳 GLB/GLTF                                                              |
+| `/chess`       | `views/chess.vue`       | `ChessViewer` + `useChessViewer` / `useChessDrag` / `chessEngine` / `chessAi`      |
+| `/editor`      | `views/editor.vue`      | `EditorViewer` + `useEditorViewer`（擺放／Transform／JSON 匯出入）                 |
+| `/path-editor` | `views/path-editor.vue` | `PathEditor` + `usePathEditor`（路徑點、連線、樓層平面）                           |
+| `/factory`     | `views/factory.vue`     | 場景內邏輯較集中（第一人稱、儀器點選）；資料 `config/factoryInstrumentInfo`        |
+| `/museum`      | `views/museum.vue`      | 大型單檔場景（導覽 FPS、小地圖、展品、槍戰／殭屍模式等）                           |
+| `/ply-model`   | `views/ply-model.vue`   | `usePlyViewer` 載入 `public/models/forest.ply` 點雲 |
 
 未知路由會 redirect 到 `/`。
 

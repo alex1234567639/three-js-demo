@@ -52,18 +52,25 @@
 - 另含槍戰模式（射擊、手榴彈、殭屍等實驗性互動）
 - 實作集中在 `src/views/museum.vue`（大型單檔）
 
+### 8) PLY 點雲 (`/ply-model`)
+
+- 載入 `public/models/forest.ply`（CloudCompare 點雲，約 200 萬點）
+- OrbitControls 環視／平移／縮放；模型底部貼齊地面平面
+- 邏輯在 `usePlyViewer`（有面則 Mesh，否則 Points）
+
 ## 路由
 
-| Path | 說明 |
-|------|------|
-| `/` | 跑車／建築展示 |
-| `/import` | GLB/GLTF 匯入 |
-| `/chess` | 西洋棋 |
-| `/editor` | 場景編輯器 |
-| `/path-editor` | 路徑編輯器 |
-| `/factory` | 工廠場景 |
-| `/museum` | 博物館展間 |
-| 其他 | redirect → `/` |
+| Path           | 說明            |
+| -------------- | --------------- |
+| `/`            | 跑車／建築展示  |
+| `/import`      | GLB/GLTF 匯入   |
+| `/chess`       | 西洋棋          |
+| `/editor`      | 場景編輯器      |
+| `/path-editor` | 路徑編輯器      |
+| `/factory`     | 工廠場景        |
+| `/museum`      | 博物館展間      |
+| `/ply-model`   | Forest PLY 點雲 |
+| 其他           | redirect → `/`  |
 
 ## 技術棧
 
