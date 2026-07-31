@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { usePlyViewer } from "@/composables/usePlyViewer";
 
-const MODEL_URL = "/models/model.ply";
+const MODEL_URL = "/models/nmh_360/z1_metric.ply";
 
 const containerRef = ref<HTMLElement | null>(null);
 const { isLoading, loadError, pointCount, init, dispose } = usePlyViewer(
@@ -27,7 +27,7 @@ onBeforeUnmount(() => {
 
     <div v-if="isLoading" class="ply-page__overlay">
       <div class="ply-page__spinner" />
-      <p>載入 model.ply 中…</p>
+      <p>載入 z1_metric.ply 中…</p>
       <p class="ply-page__hint">檔案較大，首次載入可能需要一些時間</p>
     </div>
 
@@ -41,7 +41,7 @@ onBeforeUnmount(() => {
 
     <div v-else class="ply-page__hud">
       <div class="ply-page__badge">
-        <strong>Model PLY</strong>
+        <strong>NMH z1 PLY</strong>
         <span>{{ pointCount.toLocaleString() }} points</span>
       </div>
       <p class="ply-page__controls">左鍵旋轉 · 右鍵平移 · 滾輪縮放</p>

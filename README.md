@@ -54,23 +54,34 @@
 
 ### 8) PLY 點雲 (`/ply-model`)
 
-- 載入 `public/models/forest.ply`（CloudCompare 點雲，約 200 萬點）
+- 載入 NMH / 其他 PLY 點雲（見頁面 `MODEL_URL`）
 - OrbitControls 環視／平移／縮放；模型底部貼齊地面平面
 - 邏輯在 `usePlyViewer`（有面則 Mesh，否則 Points）
 
+### 9) SuperSplat SOG (`/splat-home-scan`)
+
+- iframe 載入 `public/supersplat/`，內容為 NMH `merged_metric_viewer.sog`
+
+### 10) Spark Gaussian Splat (`/splat-z1`)
+
+- Three.js + `@sparkjsdev/spark` 載入 `public/models/nmh_360/z1_metric.splat`
+- 邏輯在 `useSplatViewer`
+
 ## 路由
 
-| Path           | 說明            |
-| -------------- | --------------- |
-| `/`            | 跑車／建築展示  |
-| `/import`      | GLB/GLTF 匯入   |
-| `/chess`       | 西洋棋          |
-| `/editor`      | 場景編輯器      |
-| `/path-editor` | 路徑編輯器      |
-| `/factory`     | 工廠場景        |
-| `/museum`      | 博物館展間      |
-| `/ply-model`   | Forest PLY 點雲 |
-| 其他           | redirect → `/`  |
+| Path              | 說明                 |
+| ----------------- | -------------------- |
+| `/`               | 跑車／建築展示       |
+| `/import`         | GLB/GLTF 匯入        |
+| `/chess`          | 西洋棋               |
+| `/editor`         | 場景編輯器           |
+| `/path-editor`    | 路徑編輯器           |
+| `/factory`        | 工廠場景             |
+| `/museum`         | 博物館展間           |
+| `/ply-model`      | PLY 點雲             |
+| `/splat-home-scan`| SuperSplat SOG       |
+| `/splat-z1`       | Spark `.splat`（z1） |
+| 其他              | redirect → `/`       |
 
 ## 技術棧
 

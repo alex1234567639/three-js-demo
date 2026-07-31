@@ -11,6 +11,8 @@ export default defineConfig({
       // 把 @ 定義在 src 目錄 (tsconfig.json 也要設定)
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
+    // Spark 與專案共用同一個 three，避免「Multiple instances of Three.js」
+    dedupe: ["three"],
   },
   plugins: [
     vue(),

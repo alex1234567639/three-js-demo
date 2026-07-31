@@ -47,6 +47,16 @@ const routes: Array<RouteRecordRaw> = [
     component: () => import("../views/ply-model.vue"),
   },
   {
+    path: "/splat-home-scan",
+    name: "SplatHomeScan",
+    component: () => import("../views/splat-home-scan.vue"),
+  },
+  {
+    path: "/splat-z1",
+    name: "SplatZ1",
+    component: () => import("../views/splat-z1.vue"),
+  },
+  {
     path: "/:catchAll(.*)",
     redirect: "/",
   },
