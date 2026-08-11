@@ -61,6 +61,8 @@
 ### 9) SuperSplat SOG (`/splat-home-scan`)
 
 - iframe 載入 `public/supersplat/`，內容為 NMH `merged_metric_viewer.sog`
+- `collision=` 接 `nav/nmh_walk.voxel.json`（`floor-fill` + `carve`，由 `merged_metric_viewer.sog` 產出）
+- 起始相機見 `nav/viewer-settings.json`（約 x80, y1.7）
 
 ### 10) Spark Gaussian Splat (`/splat-z1`)
 

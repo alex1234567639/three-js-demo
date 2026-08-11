@@ -2,13 +2,25 @@
 import { useSplatViewer } from "@/composables/useSplatViewer";
 
 const MODEL_URL = "/models/nmh_360/z1_metric.splat";
+const FLOOR_URL = "/models/nmh_360/nav/nav_floor.glb";
 
 const containerRef = ref<HTMLElement | null>(null);
-const { isLoading, loadError, splatCount, loadProgress, init, dispose } =
-  useSplatViewer(containerRef, {
-    modelUrl: MODEL_URL,
-    flipX: false,
-  });
+const {
+  isLoading,
+  loadError,
+  splatCount,
+  loadProgress,
+  floorMeshCount,
+  init,
+  dispose,
+} = useSplatViewer(containerRef, {
+  modelUrl: MODEL_URL,
+  flipX: false,
+  floorUrl: FLOOR_URL,
+  showNavMeshes: true,
+  enableWalk: false,
+  enableRightClickMove: true,
+});
 
 onMounted(() => {
   init();
@@ -25,7 +37,7 @@ onBeforeUnmount(() => {
 
     <div v-if="isLoading" class="splat-page__overlay">
       <div class="splat-page__spinner" />
-      <p>載入 z1_metric.splat 中…</p>
+      <p>載入 z1_metric.splat + nav_floor…</p>
       <p class="splat-page__hint">
         Three.js + Spark ·
         {{ loadProgress > 0 ? `${Math.round(loadProgress * 100)}%` : "準備中" }}
@@ -44,8 +56,14 @@ onBeforeUnmount(() => {
       <div class="splat-page__badge">
         <strong>NMH z1 · Spark</strong>
         <span>{{ splatCount.toLocaleString() }} splats</span>
+        <span class="splat-page__legend">
+          <i class="splat-page__swatch" />
+          nav_floor · {{ floorMeshCount }} mesh（半透明綠）
+        </span>
       </div>
-      <p class="splat-page__controls">左鍵旋轉 · 右鍵平移 · 滾輪縮放</p>
+      <p class="splat-page__controls">
+        左鍵旋轉 · 滾輪縮放 · 右鍵點地板移動視角
+      </p>
     </div>
   </div>
 </template>
@@ -125,6 +143,20 @@ onBeforeUnmount(() => {
 .splat-page__badge span {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.65);
+}
+
+.splat-page__legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.splat-page__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: rgba(129, 199, 132, 0.85);
 }
 
 .splat-page__controls {

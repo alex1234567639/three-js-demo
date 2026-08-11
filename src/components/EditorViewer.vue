@@ -142,10 +142,10 @@ onBeforeUnmount(() => {
       @change="onJsonFileChange"
     />
 
-    <aside class="editor-viewer__sidebar">
+    <aside class="editor-viewer__sidebar dark-panel-scroll">
       <div class="editor-viewer__sidebar-header">
         <h2>3D 編輯器</h2>
-        <p>匯入 GLB 並調整位置、旋轉與縮放</p>
+        <p>固定背景 rti.glb；匯入 GLB 並調整位置、旋轉與縮放</p>
       </div>
 
       <div class="editor-viewer__actions">
@@ -177,7 +177,7 @@ onBeforeUnmount(() => {
 
       <div class="editor-viewer__section">
         <h3>模型列表 ({{ models.length }})</h3>
-        <ul v-if="models.length" class="editor-viewer__model-list scroll">
+        <ul v-if="models.length" class="editor-viewer__model-list dark-panel-scroll">
           <li
             v-for="model in models"
             :key="model.id"
@@ -248,6 +248,7 @@ onBeforeUnmount(() => {
               <input
                 type="number"
                 step="0.1"
+                min="0"
                 :value="selectedModel.position.y"
                 @input="onPositionInput('y', $event)"
               />
@@ -350,7 +351,8 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  width: 280px;
+  width: calc(280px + var(--dark-panel-scrollbar-size, 6px));
+  height: 100%;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(10, 10, 20, 0.95);
   z-index: 15;
@@ -446,7 +448,6 @@ onBeforeUnmount(() => {
   padding: 0;
   list-style: none;
   max-height: 200px;
-  overflow-y: auto;
 }
 
 .editor-viewer__model-item {
@@ -659,7 +660,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 768px) {
   .editor-viewer__sidebar {
-    width: 220px;
+    width: calc(220px + var(--dark-panel-scrollbar-size, 6px));
   }
 
   .editor-viewer__hint {

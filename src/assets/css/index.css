@@ -63,6 +63,36 @@
     background: color-mix(in srgb, var(--color-basic-900) 30%, transparent);
   }
 
+  /* 暗色面板捲軸：樣式一致，並盡量不擠壓內容寬度 */
+  .dark-panel-scroll {
+    --dark-panel-scrollbar-size: 6px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overflow-y: overlay;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    scrollbar-gutter: stable;
+  }
+
+  .dark-panel-scroll::-webkit-scrollbar {
+    width: var(--dark-panel-scrollbar-size);
+    height: var(--dark-panel-scrollbar-size);
+  }
+
+  .dark-panel-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .dark-panel-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+  }
+
+  .dark-panel-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.38);
+  }
+
   .mobile {
     display: none !important;
   }

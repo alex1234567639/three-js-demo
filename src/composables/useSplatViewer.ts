@@ -18,8 +18,10 @@ export interface SplatViewerOptions {
   floorUrl?: string;
   /** 是否以半透明顏色顯示 nav mesh，預設有 URL 時為 true */
   showNavMeshes?: boolean;
-  /** 是否啟用 WASD + 點擊鎖定滑鼠的行走碰撞，預設有 collision/floor 時為 true */
+  /** 是否啟用 WASD + 點擊鎖定滑鼠的行走碰撞，預設 false */
   enableWalk?: boolean;
+  /** 右鍵點地板移動視角（貼 eyeHeight），預設 false */
+  enableRightClickMove?: boolean;
   eyeHeight?: number;
   moveSpeed?: number;
   playerRadius?: number;
@@ -66,7 +68,8 @@ function disposeObject3D(root: THREE.Object3D) {
 function applyTransparentMaterial(
   root: THREE.Object3D,
   color: number,
-  opacity: number
+  opacity: number,
+  { alwaysOnTop = false }: { alwaysOnTop?: boolean } = {}
 ) {
   root.traverse((child) => {
     if (child instanceof THREE.Mesh) {
@@ -80,9 +83,11 @@ function applyTransparentMaterial(
         transparent: true,
         opacity,
         side: THREE.DoubleSide,
+        depthTest: !alwaysOnTop,
         depthWrite: false,
       });
-      child.renderOrder = 2;
+      child.renderOrder = alwaysOnTop ? 999 : 2;
+      child.frustumCulled = false;
     }
   });
 }
@@ -106,6 +111,7 @@ export function useSplatViewer(
   const splatCount = ref(0);
   const loadProgress = ref(0);
   const isWalking = ref(false);
+  const floorMeshCount = ref(0);
 
   let renderer: THREE.WebGLRenderer | null = null;
   let scene: THREE.Scene | null = null;
@@ -124,10 +130,18 @@ export function useSplatViewer(
 
   const pressedKeys = new Set<string>();
   const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
   const moveForward = new THREE.Vector3();
   const moveRight = new THREE.Vector3();
   const wishDir = new THREE.Vector3();
   const nextPos = new THREE.Vector3();
+  const lookDir = new THREE.Vector3();
+  const moveCamFrom = new THREE.Vector3();
+  const moveCamTo = new THREE.Vector3();
+  const moveTargetFrom = new THREE.Vector3();
+  const moveTargetTo = new THREE.Vector3();
+  let moveAnimT = -1;
+  const moveAnimDuration = 0.55;
 
   const eyeHeight = options.eyeHeight ?? 1.6;
   const moveSpeed = options.moveSpeed ?? 2.2;
@@ -210,6 +224,42 @@ export function useSplatViewer(
     pointerControls.lock();
   };
 
+  const onContextMenu = (event: MouseEvent) => {
+    event.preventDefault();
+  };
+
+  const onPointerDown = (event: PointerEvent) => {
+    if (event.button !== 2) return;
+    if (!camera || !renderer || !floorMeshes.length) return;
+
+    event.preventDefault();
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointerNdc, camera);
+    raycaster.far = 5000;
+    const hits = raycaster.intersectObjects(floorMeshes, false);
+    const hit = hits[0];
+    if (!hit || !orbitControls) return;
+
+    camera.getWorldDirection(lookDir);
+    lookDir.y = 0;
+    if (lookDir.lengthSq() < 1e-6) {
+      lookDir.set(0, 0, -1);
+    } else {
+      lookDir.normalize();
+    }
+
+    moveCamFrom.copy(camera.position);
+    moveCamTo.set(hit.point.x, hit.point.y + eyeHeight, hit.point.z);
+    moveTargetFrom.copy(orbitControls.target);
+    moveTargetTo
+      .copy(moveCamTo)
+      .addScaledVector(lookDir, 2.5);
+    moveAnimT = 0;
+  };
+
   const placeCameraOnFloor = (x: number, z: number, fallbackY: number) => {
     if (!camera) return;
     const floorY = getFloorY(x, z, fallbackY);
@@ -226,9 +276,9 @@ export function useSplatViewer(
     const modelUrl = options.modelUrl ?? "/models/nmh_360/z1_metric.splat";
     const flipX = options.flipX !== false;
     const showNavMeshes = options.showNavMeshes !== false;
-    const walkEnabled =
-      options.enableWalk !== false &&
-      Boolean(options.collisionUrl || options.floorUrl);
+    const walkEnabled = options.enableWalk === true;
+    const rightClickMoveEnabled =
+      options.enableRightClickMove === true && Boolean(options.floorUrl);
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(options.backgroundColor ?? 0x0e1218);
@@ -246,6 +296,17 @@ export function useSplatViewer(
     orbitControls.enableDamping = true;
     orbitControls.dampingFactor = 0.06;
     orbitControls.rotateSpeed = 0.55;
+
+    if (rightClickMoveEnabled) {
+      // 右鍵改為點地移動，關掉 Orbit 預設平移
+      orbitControls.mouseButtons = {
+        LEFT: THREE.MOUSE.ROTATE,
+        MIDDLE: THREE.MOUSE.DOLLY,
+        RIGHT: -1 as THREE.MOUSE,
+      };
+      renderer.domElement.addEventListener("contextmenu", onContextMenu);
+      renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    }
 
     if (walkEnabled) {
       pointerControls = new PointerLockControls(camera, renderer.domElement);
@@ -279,7 +340,15 @@ export function useSplatViewer(
       animationId = requestAnimationFrame(animate);
       const delta = clock?.getDelta() ?? 0.016;
 
-      if (isWalking.value && camera && pointerControls?.isLocked) {
+      if (moveAnimT >= 0 && camera && orbitControls) {
+        moveAnimT += delta / moveAnimDuration;
+        const t = Math.min(moveAnimT, 1);
+        const eased = t * t * (3 - 2 * t);
+        camera.position.lerpVectors(moveCamFrom, moveCamTo, eased);
+        orbitControls.target.lerpVectors(moveTargetFrom, moveTargetTo, eased);
+        orbitControls.update();
+        if (t >= 1) moveAnimT = -1;
+      } else if (isWalking.value && camera && pointerControls?.isLocked) {
         wishDir.set(0, 0, 0);
         camera.getWorldDirection(moveForward);
         moveForward.y = 0;
@@ -362,12 +431,16 @@ export function useSplatViewer(
         const gltf = await gltfLoader.loadAsync(options.floorUrl);
         if (disposed) return;
         if (showNavMeshes) {
-          applyTransparentMaterial(gltf.scene, 0x81c784, 0.28);
+          // 對齊除錯：提高透明度並略過深度測試，避免被 splat 遮住看不到
+          applyTransparentMaterial(gltf.scene, 0x69f0ae, 0.55, {
+            alwaysOnTop: true,
+          });
         } else {
           gltf.scene.visible = false;
         }
         navRoot.add(gltf.scene);
         floorMeshes = collectMeshes(gltf.scene);
+        floorMeshCount.value = floorMeshes.length;
       }
 
       const box = new THREE.Box3().setFromObject(mesh);
@@ -398,6 +471,8 @@ export function useSplatViewer(
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     renderer?.domElement.removeEventListener("click", onCanvasClick);
+    renderer?.domElement.removeEventListener("contextmenu", onContextMenu);
+    renderer?.domElement.removeEventListener("pointerdown", onPointerDown);
 
     if (pointerControls?.isLocked) {
       pointerControls.unlock();
@@ -412,6 +487,8 @@ export function useSplatViewer(
     collisionMeshes = [];
     floorMeshes = [];
     isWalking.value = false;
+    floorMeshCount.value = 0;
+    moveAnimT = -1;
 
     if (navRoot) {
       disposeObject3D(navRoot);
@@ -447,6 +524,7 @@ export function useSplatViewer(
     loadError,
     splatCount,
     loadProgress,
+    floorMeshCount,
     isWalking,
     init,
     dispose,

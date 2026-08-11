@@ -35,6 +35,9 @@ export interface PathEditorExport {
 
 export type EditMode = "view" | "addPoint" | "deletePoint" | "connect" | "deleteConnection";
 
+const DEFAULT_VENUE_URL = "/models/rti.glb";
+const DEFAULT_VENUE_NAME = "rti.glb";
+
 let nextPointId = 1;
 let nextConnectionId = 1;
 let nextPlaneId = 1;
@@ -424,42 +427,49 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
     });
   };
 
-  const importVenueModel = async (file: File) => {
-    const lowerName = file.name.toLowerCase();
-    if (!lowerName.endsWith(".glb") && !lowerName.endsWith(".gltf")) {
-      loadError.value = "請選擇 .glb 或 .gltf 檔案";
-      return;
+  const clearVenueModel = () => {
+    if (!scene || !venueObject) return;
+
+    scene.remove(venueObject);
+    disposeObject(venueObject);
+
+    if (venueUrlIsBlob && venueUrl) {
+      URL.revokeObjectURL(venueUrl);
     }
 
-    if (!scene) return;
+    venueObject = null;
+    venueUrl = null;
+    venueUrlIsBlob = false;
+    venueModelName.value = null;
+    venueMeshes.length = 0;
+  };
 
-    isLoading.value = true;
-    loadError.value = null;
-
-    if (venueObject) {
-      scene.remove(venueObject);
-      disposeObject(venueObject);
-      if (venueUrlIsBlob && venueUrl) {
-        URL.revokeObjectURL(venueUrl);
-      }
-      venueObject = null;
-      venueUrl = null;
-      venueUrlIsBlob = false;
-      venueMeshes.length = 0;
+  const loadVenueFromUrl = async (
+    url: string,
+    name: string,
+    urlIsBlob = false
+  ) => {
+    if (!scene) {
+      throw new Error("場景尚未初始化");
     }
 
-    const url = URL.createObjectURL(file);
+    clearVenueModel();
+
+    const loader = new GLTFLoader();
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath(
+      "https://www.gstatic.com/draco/versioned/decoders/1.5.6/"
+    );
+    loader.setDRACOLoader(dracoLoader);
 
     try {
-      const loader = new GLTFLoader();
-      const dracoLoader = new DRACOLoader();
-      dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.6/");
-      loader.setDRACOLoader(dracoLoader);
-
       const gltf = await loader.loadAsync(url);
-      const object = gltf.scene;
+      if (!scene) {
+        disposeObject(gltf.scene);
+        return;
+      }
 
-      dracoLoader.dispose();
+      const object = gltf.scene;
 
       const box = new THREE.Box3().setFromObject(object);
       const minY = box.min.y;
@@ -475,8 +485,44 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
       scene.add(object);
       venueObject = object;
       venueUrl = url;
-      venueUrlIsBlob = true;
-      venueModelName.value = file.name;
+      venueUrlIsBlob = urlIsBlob;
+      venueModelName.value = name;
+    } finally {
+      dracoLoader.dispose();
+    }
+  };
+
+  const loadDefaultVenue = async () => {
+    if (!scene) return;
+
+    isLoading.value = true;
+    loadError.value = null;
+
+    try {
+      await loadVenueFromUrl(DEFAULT_VENUE_URL, DEFAULT_VENUE_NAME, false);
+    } catch (error) {
+      console.error("預設場地模型載入失敗:", error);
+    } finally {
+      isLoading.value = false;
+    }
+  };
+
+  const importVenueModel = async (file: File) => {
+    const lowerName = file.name.toLowerCase();
+    if (!lowerName.endsWith(".glb") && !lowerName.endsWith(".gltf")) {
+      loadError.value = "請選擇 .glb 或 .gltf 檔案";
+      return;
+    }
+
+    if (!scene) return;
+
+    isLoading.value = true;
+    loadError.value = null;
+
+    const url = URL.createObjectURL(file);
+
+    try {
+      await loadVenueFromUrl(url, file.name, true);
     } catch (error) {
       URL.revokeObjectURL(url);
       loadError.value =
@@ -487,20 +533,7 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
   };
 
   const removeVenueModel = () => {
-    if (!scene || !venueObject) return;
-
-    scene.remove(venueObject);
-    disposeObject(venueObject);
-
-    if (venueUrlIsBlob && venueUrl) {
-      URL.revokeObjectURL(venueUrl);
-    }
-
-    venueObject = null;
-    venueUrl = null;
-    venueUrlIsBlob = false;
-    venueModelName.value = null;
-    venueMeshes.length = 0;
+    clearVenueModel();
   };
 
   const exportPathConfig = (): PathEditorExport => {
@@ -870,6 +903,8 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
       });
     });
     resizeObserver.observe(el);
+
+    void loadDefaultVenue();
   };
 
   const dispose = () => {

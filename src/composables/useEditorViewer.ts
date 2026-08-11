@@ -31,6 +31,8 @@ interface EditorModelInternal extends EditorModel {
 }
 
 const PUBLIC_MODELS_BASE = "/models/";
+const BACKGROUND_MODEL_URL = "/models/rti.glb";
+const MIN_MODEL_Y = 0;
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 
@@ -89,6 +91,7 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
   let camera: THREE.PerspectiveCamera | null = null;
   let orbitControls: OrbitControls | null = null;
   let transformControls: TransformControls | null = null;
+  let backgroundModel: THREE.Object3D | null = null;
   let animationId = 0;
   let resizeObserver: ResizeObserver | null = null;
 
@@ -96,6 +99,16 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const selectableObjects: THREE.Object3D[] = [];
+
+  const createGltfLoader = () => {
+    const loader = new GLTFLoader();
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath(
+      "https://www.gstatic.com/draco/versioned/decoders/1.5.6/"
+    );
+    loader.setDRACOLoader(dracoLoader);
+    return { loader, dracoLoader };
+  };
 
   const syncModelFromObject = (entry: EditorModelInternal) => {
     entry.position = {
@@ -156,6 +169,12 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
     transformControls?.setMode(mode);
   };
 
+  const clampModelAboveGround = (object: THREE.Object3D) => {
+    if (object.position.y < MIN_MODEL_Y) {
+      object.position.y = MIN_MODEL_Y;
+    }
+  };
+
   const updateModelPosition = (
     id: string,
     axis: "x" | "y" | "z",
@@ -163,7 +182,8 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
   ) => {
     const entry = modelMap.get(id);
     if (!entry) return;
-    entry.object.position[axis] = value;
+    entry.object.position[axis] =
+      axis === "y" ? Math.max(value, MIN_MODEL_Y) : value;
     syncModelFromObject(entry);
   };
 
@@ -250,6 +270,43 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
     Array.from(modelMap.keys()).forEach((id) => removeModel(id));
   };
 
+  const loadBackgroundModel = async () => {
+    if (!scene) return;
+
+    const { loader, dracoLoader } = createGltfLoader();
+
+    try {
+      const gltf = await loader.loadAsync(BACKGROUND_MODEL_URL);
+      if (!scene) {
+        disposeObject(gltf.scene);
+        return;
+      }
+
+      const object = gltf.scene;
+      object.name = "editor-background";
+      object.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+          // 背景不可點選編輯
+          child.raycast = () => {};
+        }
+      });
+
+      if (backgroundModel) {
+        scene.remove(backgroundModel);
+        disposeObject(backgroundModel);
+      }
+
+      backgroundModel = object;
+      scene.add(object);
+    } catch (error) {
+      console.error("背景模型載入失敗:", error);
+    } finally {
+      dracoLoader.dispose();
+    }
+  };
+
   const addModelToScene = async (
     url: string,
     name: string,
@@ -260,59 +317,59 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
       throw new Error("場景尚未初始化");
     }
 
-    const loader = new GLTFLoader();
-    const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.6/");
-    loader.setDRACOLoader(dracoLoader);
+    const { loader, dracoLoader } = createGltfLoader();
 
-    const gltf = await loader.loadAsync(url);
-    const object = gltf.scene;
+    try {
+      const gltf = await loader.loadAsync(url);
+      const object = gltf.scene;
 
-    dracoLoader.dispose();
+      const position = params?.position ?? { x: 0, y: 0, z: 0 };
+      const rotation = params?.rotation ?? DEFAULT_ROTATION;
+      const scale = Math.max(params?.scale ?? 1, 0.001);
+      const clampedY = Math.max(position.y, MIN_MODEL_Y);
 
-    const position = params?.position ?? { x: 0, y: 0, z: 0 };
-    const rotation = params?.rotation ?? DEFAULT_ROTATION;
-    const scale = Math.max(params?.scale ?? 1, 0.001);
+      object.position.set(position.x, clampedY, position.z);
+      object.rotation.set(
+        rotation.x * DEG2RAD,
+        rotation.y * DEG2RAD,
+        rotation.z * DEG2RAD
+      );
+      object.scale.set(scale, scale, scale);
 
-    object.position.set(position.x, position.y, position.z);
-    object.rotation.set(
-      rotation.x * DEG2RAD,
-      rotation.y * DEG2RAD,
-      rotation.z * DEG2RAD
-    );
-    object.scale.set(scale, scale, scale);
+      object.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
 
-    object.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        child.castShadow = true;
-        child.receiveShadow = true;
-      }
-    });
+      const id = createId();
+      const entry: EditorModelInternal = {
+        id,
+        name,
+        object,
+        url,
+        urlIsBlob,
+        position: {
+          x: round(position.x),
+          y: round(clampedY),
+          z: round(position.z),
+        },
+        rotation: {
+          x: round(rotation.x),
+          y: round(rotation.y),
+          z: round(rotation.z),
+        },
+        scale: round(scale),
+      };
 
-    const id = createId();
-    const entry: EditorModelInternal = {
-      id,
-      name,
-      object,
-      url,
-      urlIsBlob,
-      position: {
-        x: round(position.x),
-        y: round(position.y),
-        z: round(position.z),
-      },
-      rotation: {
-        x: round(rotation.x),
-        y: round(rotation.y),
-        z: round(rotation.z),
-      },
-      scale: round(scale),
-    };
-
-    scene.add(object);
-    modelMap.set(id, entry);
-    selectableObjects.push(object);
-    return entry;
+      scene.add(object);
+      modelMap.set(id, entry);
+      selectableObjects.push(object);
+      return entry;
+    } finally {
+      dracoLoader.dispose();
+    }
   };
 
   const importModel = async (file: File) => {
@@ -473,12 +530,15 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
     transformControls.addEventListener("objectChange", () => {
       const entry = getSelectedEntry();
       if (entry) {
+        clampModelAboveGround(entry.object);
         syncModelFromObject(entry);
       }
     });
     scene.add(transformControls.getHelper());
 
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
+
+    void loadBackgroundModel();
 
     const animate = () => {
       animationId = requestAnimationFrame(animate);
@@ -513,6 +573,11 @@ export function useEditorViewer(container: Ref<HTMLElement | null>) {
     });
     modelMap.clear();
     selectableObjects.length = 0;
+
+    if (backgroundModel) {
+      disposeObject(backgroundModel);
+      backgroundModel = null;
+    }
 
     transformControls?.dispose();
     orbitControls?.dispose();

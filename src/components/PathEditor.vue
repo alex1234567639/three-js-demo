@@ -173,10 +173,10 @@ onBeforeUnmount(() => {
       @change="onJsonFileChange"
     />
 
-    <aside class="path-editor__sidebar">
+    <aside class="path-editor__sidebar dark-panel-scroll">
       <div class="path-editor__sidebar-header">
         <h2>路徑編輯器</h2>
-        <p>上傳場地模型並標記路線</p>
+        <p>預設場地 rti.glb；可更換並標記路線</p>
       </div>
 
       <div class="path-editor__section">
@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
             新增
           </button>
         </div>
-        <ul v-if="planes.length" class="path-editor__plane-list scroll">
+        <ul v-if="planes.length" class="path-editor__plane-list dark-panel-scroll">
           <li
             v-for="plane in planes"
             :key="plane.id"
@@ -294,7 +294,7 @@ onBeforeUnmount(() => {
             清除全部
           </button>
         </div>
-        <ul v-if="pathPoints.length" class="path-editor__point-list scroll">
+        <ul v-if="pathPoints.length" class="path-editor__point-list dark-panel-scroll">
           <li
             v-for="(point, index) in pathPoints"
             :key="point.id"
@@ -331,7 +331,7 @@ onBeforeUnmount(() => {
         <div class="path-editor__section-header">
           <h3>連線 ({{ connections.length }})</h3>
         </div>
-        <ul v-if="connections.length" class="path-editor__connection-list scroll">
+        <ul v-if="connections.length" class="path-editor__connection-list dark-panel-scroll">
           <li
             v-for="conn in connections"
             :key="conn.id"
@@ -447,11 +447,11 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  width: 320px;
+  width: calc(320px + var(--dark-panel-scrollbar-size, 6px));
+  height: 100%;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(10, 10, 20, 0.95);
   z-index: 15;
-  overflow-y: auto;
 }
 
 .path-editor__sidebar-header {
@@ -609,7 +609,6 @@ onBeforeUnmount(() => {
   padding: 0;
   list-style: none;
   max-height: 120px;
-  overflow-y: auto;
 }
 
 .path-editor__plane-item {
@@ -765,7 +764,6 @@ onBeforeUnmount(() => {
   padding: 0;
   list-style: none;
   max-height: 150px;
-  overflow-y: auto;
 }
 
 .path-editor__point-item,
@@ -999,7 +997,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 768px) {
   .path-editor__sidebar {
-    width: 260px;
+    width: calc(260px + var(--dark-panel-scrollbar-size, 6px));
   }
 
   .path-editor__mode-grid {
