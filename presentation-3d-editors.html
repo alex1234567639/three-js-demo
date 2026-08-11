@@ -132,6 +132,21 @@
       color: #fff;
     }
 
+    .story-card {
+      transition:
+        transform 0.2s ease,
+        background 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+    }
+
+    .story-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(68, 136, 255, 0.65);
+      background: rgba(68, 136, 255, 0.08);
+      box-shadow: 0 18px 60px rgba(68, 136, 255, 0.18);
+    }
+
     .card p,
     .card li {
       margin: 0;
@@ -338,7 +353,7 @@
       <span class="badge">心路歷程（從 AI 互動到成果）</span>
       <h2>遇到問題 → AI 幫我拆小步驟 → 最後形成可編輯的 3D 工具鏈</h2>
       <div class="grid-3">
-        <article class="card">
+        <article class="card story-card">
           <h3>起點：一個技術問題</h3>
           <ul class="checklist">
             <li>在網頁上渲染 GLB</li>
@@ -346,7 +361,7 @@
             <li>驗收：模型能在頁面正確顯示</li>
           </ul>
         </article>
-        <article class="card">
+        <article class="card story-card">
           <h3>第 1 次成果：拆解能力</h3>
           <ul class="checklist">
             <li>讓 AI 開發
@@ -356,7 +371,7 @@
             <li>驗收：能定位到物件節點並做顯示切換</li>
           </ul>
         </article>
-        <article class="card">
+        <article class="card story-card">
           <h3>第 2 次成果：共用拆解方法</h3>
           <ul class="checklist">
             <li>寫
@@ -368,7 +383,7 @@
         </article>
       </div>
       <div class="grid-2" style="margin-top: 20px;">
-        <article class="card">
+        <article class="card story-card">
           <h3>第 3 次成果：西洋棋（規則 + 對戰）</h3>
           <ul class="checklist">
             <li>嘗試
@@ -378,7 +393,7 @@
             <li>驗收：棋子移動符合規則、對戰可進行</li>
           </ul>
         </article>
-        <article class="card">
+        <article class="card story-card">
           <h3>第 4 次成果：後台編輯器（可匯入/匯出擺放）</h3>
           <ul class="checklist">
             <li>有了平面空間概念後，思考 3D 空間擺放編輯</li>
@@ -389,7 +404,7 @@
           </ul>
         </article>
       </div>
-      <article class="card" style="margin-top: 20px;">
+      <article class="card story-card" style="margin-top: 20px;">
         <h3>第 5 次成果：路徑規劃延伸（Editor ↔ PathEditor 同座標系）</h3>
         <ul class="checklist">
           <li>
