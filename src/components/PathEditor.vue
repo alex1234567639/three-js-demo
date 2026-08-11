@@ -14,6 +14,7 @@ const {
   isLoading,
   loadError,
   venueModelName,
+  venueVisible,
   pathPoints,
   connections,
   planes,
@@ -27,6 +28,7 @@ const {
   dispose,
   importVenueModel,
   removeVenueModel,
+  setVenueVisible,
   removePoint,
   removeConnection,
   addPlane,
@@ -40,16 +42,19 @@ const {
   importPathConfig,
 } = usePathEditor(containerRef);
 
-const selectedPoint = computed(() =>
-  pathPoints.value.find((item) => item.id === selectedPointId.value) ?? null
+const selectedPoint = computed(
+  () =>
+    pathPoints.value.find((item) => item.id === selectedPointId.value) ?? null
 );
 
-const selectedConnection = computed(() =>
-  connections.value.find((item) => item.id === selectedConnectionId.value) ?? null
+const selectedConnection = computed(
+  () =>
+    connections.value.find((item) => item.id === selectedConnectionId.value) ??
+    null
 );
 
-const selectedPlane = computed(() =>
-  planes.value.find((item) => item.id === selectedPlaneId.value) ?? null
+const selectedPlane = computed(
+  () => planes.value.find((item) => item.id === selectedPlaneId.value) ?? null
 );
 
 const acceptTypes = ".glb,.gltf";
@@ -124,9 +129,9 @@ const getModeHint = (mode: EditMode) => {
     case "addPoint":
       if (selectedPlaneId.value) {
         const plane = planes.value.find((p) => p.id === selectedPlaneId.value);
-        return plane ? `在「${plane.name}」上新增點` : "點擊新增點";
+        return plane ? `雙擊「${plane.name}」新增點` : "雙擊新增點";
       }
-      return "點擊模型表面或地面新增點";
+      return "雙擊模型表面或地面新增點";
     case "connect":
       return connectFromPointId.value
         ? "點擊第二個點完成連線"
@@ -180,6 +185,25 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="path-editor__section">
+        <label class="path-editor__venue-toggle">
+          <input
+            type="checkbox"
+            :checked="venueVisible"
+            :disabled="!venueModelName || isLoading"
+            @change="
+              setVenueVisible(
+                ($event.target as HTMLInputElement).checked
+              )
+            "
+          />
+          <span class="path-editor__venue-toggle-label">顯示場地模型</span>
+          <span v-if="venueModelName" class="path-editor__venue-toggle-name">
+            {{ venueModelName }}
+          </span>
+        </label>
+      </div>
+
+      <!-- <div class="path-editor__section">
         <h3>場地模型</h3>
         <div class="path-editor__venue">
           <template v-if="venueModelName">
@@ -204,7 +228,7 @@ onBeforeUnmount(() => {
             {{ isLoading ? "載入中…" : venueModelName ? "更換場地 GLB" : "上傳場地 GLB" }}
           </button>
         </div>
-      </div>
+      </div> -->
 
       <div class="path-editor__section">
         <div class="path-editor__section-header">
@@ -226,7 +250,10 @@ onBeforeUnmount(() => {
             新增
           </button>
         </div>
-        <ul v-if="planes.length" class="path-editor__plane-list dark-panel-scroll">
+        <ul
+          v-if="planes.length"
+          class="path-editor__plane-list dark-panel-scroll"
+        >
           <li
             v-for="plane in planes"
             :key="plane.id"
@@ -237,7 +264,9 @@ onBeforeUnmount(() => {
             @click="selectPlane(plane.id)"
           >
             <span class="path-editor__plane-name">{{ plane.name }}</span>
-            <span class="path-editor__plane-height">Y: {{ plane.height.toFixed(1) }}</span>
+            <span class="path-editor__plane-height"
+              >Y: {{ plane.height.toFixed(1) }}</span
+            >
             <button
               type="button"
               class="path-editor__plane-remove"
@@ -294,23 +323,32 @@ onBeforeUnmount(() => {
             清除全部
           </button>
         </div>
-        <ul v-if="pathPoints.length" class="path-editor__point-list dark-panel-scroll">
+        <ul
+          v-if="pathPoints.length"
+          class="path-editor__point-list dark-panel-scroll"
+        >
           <li
             v-for="(point, index) in pathPoints"
             :key="point.id"
             class="path-editor__point-item"
             :class="{
               'path-editor__point-item--active': selectedPointId === point.id,
-              'path-editor__point-item--connecting': connectFromPointId === point.id,
+              'path-editor__point-item--connecting':
+                connectFromPointId === point.id,
             }"
             @click="selectPoint(point.id)"
           >
             <span class="path-editor__point-index">{{ index + 1 }}</span>
             <div class="path-editor__point-info">
               <span class="path-editor__point-coords">
-                ({{ point.position.x.toFixed(1) }}, {{ point.position.y.toFixed(1) }}, {{ point.position.z.toFixed(1) }})
+                ({{ point.position.x.toFixed(1) }},
+                {{ point.position.y.toFixed(1) }},
+                {{ point.position.z.toFixed(1) }})
               </span>
-              <span v-if="getPointPlaneName(point.planeId)" class="path-editor__point-plane">
+              <span
+                v-if="getPointPlaneName(point.planeId)"
+                class="path-editor__point-plane"
+              >
                 {{ getPointPlaneName(point.planeId) }}
               </span>
             </div>
@@ -331,18 +369,23 @@ onBeforeUnmount(() => {
         <div class="path-editor__section-header">
           <h3>連線 ({{ connections.length }})</h3>
         </div>
-        <ul v-if="connections.length" class="path-editor__connection-list dark-panel-scroll">
+        <ul
+          v-if="connections.length"
+          class="path-editor__connection-list dark-panel-scroll"
+        >
           <li
             v-for="conn in connections"
             :key="conn.id"
             class="path-editor__connection-item"
             :class="{
-              'path-editor__connection-item--active': selectedConnectionId === conn.id,
+              'path-editor__connection-item--active':
+                selectedConnectionId === conn.id,
             }"
             @click="selectConnection(conn.id)"
           >
             <span class="path-editor__connection-label">
-              {{ getPointLabel(conn.fromPointId) }} → {{ getPointLabel(conn.toPointId) }}
+              {{ getPointLabel(conn.fromPointId) }} →
+              {{ getPointLabel(conn.toPointId) }}
             </span>
             <button
               type="button"
@@ -422,7 +465,7 @@ onBeforeUnmount(() => {
       <div class="path-editor__hint">
         <span>拖曳環視</span>
         <span class="path-editor__hint-divider">|</span>
-        <span>按住 Z 拖曳不新增點</span>
+        <span>雙擊新增點</span>
         <span class="path-editor__hint-divider">|</span>
         <span>{{ getModeHint(editMode) }}</span>
       </div>
@@ -498,6 +541,50 @@ onBeforeUnmount(() => {
   text-transform: uppercase;
 }
 
+.path-editor__venue-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  user-select: none;
+}
+
+.path-editor__venue-toggle:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.path-editor__venue-toggle input {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #4488ff;
+  cursor: pointer;
+}
+
+.path-editor__venue-toggle:has(input:disabled) input {
+  cursor: not-allowed;
+}
+
+.path-editor__venue-toggle-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.path-editor__venue-toggle-name {
+  margin-left: auto;
+  max-width: 120px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .path-editor__venue {
   display: flex;
   flex-direction: column;
@@ -550,7 +637,9 @@ onBeforeUnmount(() => {
   color: #88bbff;
   font-size: 13px;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
 
 .path-editor__import-btn:hover:not(:disabled) {
@@ -851,7 +940,10 @@ onBeforeUnmount(() => {
   line-height: 1;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s, background 0.15s, color 0.15s;
+  transition:
+    opacity 0.15s,
+    background 0.15s,
+    color 0.15s;
 }
 
 .path-editor__point-item:hover .path-editor__point-remove,
@@ -913,7 +1005,9 @@ onBeforeUnmount(() => {
   color: rgba(255, 255, 255, 0.85);
   font-size: 13px;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
 
 .path-editor__export-btn:hover:not(:disabled) {

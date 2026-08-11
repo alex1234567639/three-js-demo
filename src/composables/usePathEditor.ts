@@ -63,6 +63,7 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
   const isLoading = ref(false);
   const loadError = ref<string | null>(null);
   const venueModelName = ref<string | null>(null);
+  const venueVisible = ref(true);
   const pathPoints = ref<PathPoint[]>([]);
   const connections = ref<PathConnection[]>([]);
   const planes = ref<PathPlane[]>([]);
@@ -427,6 +428,17 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
     });
   };
 
+  const syncVenueVisibility = () => {
+    if (venueObject) {
+      venueObject.visible = venueVisible.value;
+    }
+  };
+
+  const setVenueVisible = (visible: boolean) => {
+    venueVisible.value = visible;
+    syncVenueVisibility();
+  };
+
   const clearVenueModel = () => {
     if (!scene || !venueObject) return;
 
@@ -487,6 +499,7 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
       venueUrl = url;
       venueUrlIsBlob = urlIsBlob;
       venueModelName.value = name;
+      syncVenueVisibility();
     } finally {
       dracoLoader.dispose();
     }
@@ -699,45 +712,6 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
     }
 
     if (editMode.value === "addPoint") {
-      if (isZKeyPressed) return;
-
-      const selectedPlane = getSelectedPlane();
-
-      if (selectedPlane) {
-        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -selectedPlane.height);
-        const intersectPoint = new THREE.Vector3();
-        if (raycaster.ray.intersectPlane(plane, intersectPoint)) {
-          addPoint({
-            x: intersectPoint.x,
-            y: selectedPlane.height,
-            z: intersectPoint.z,
-          }, selectedPlane.id);
-        }
-        return;
-      }
-
-      if (venueMeshes.length > 0) {
-        const hits = raycaster.intersectObjects(venueMeshes, false);
-        if (hits.length > 0) {
-          const hit = hits[0];
-          addPoint({
-            x: hit.point.x,
-            y: hit.point.y,
-            z: hit.point.z,
-          });
-          return;
-        }
-      }
-
-      const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-      const intersectPoint = new THREE.Vector3();
-      if (raycaster.ray.intersectPlane(groundPlane, intersectPoint)) {
-        addPoint({
-          x: intersectPoint.x,
-          y: 0,
-          z: intersectPoint.z,
-        });
-      }
       return;
     }
 
@@ -803,6 +777,62 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
 
       selectPoint(null);
       selectConnection(null);
+    }
+  };
+
+  const onDoubleClick = (event: MouseEvent) => {
+    if (!container.value || !camera || !scene) return;
+    if (editMode.value !== "addPoint") return;
+    if (isZKeyPressed) return;
+
+    const rect = container.value.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(pointer, camera);
+
+    const selectedPlane = getSelectedPlane();
+
+    if (selectedPlane) {
+      const plane = new THREE.Plane(
+        new THREE.Vector3(0, 1, 0),
+        -selectedPlane.height
+      );
+      const intersectPoint = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(plane, intersectPoint)) {
+        addPoint(
+          {
+            x: intersectPoint.x,
+            y: selectedPlane.height,
+            z: intersectPoint.z,
+          },
+          selectedPlane.id
+        );
+      }
+      return;
+    }
+
+    if (venueMeshes.length > 0) {
+      const hits = raycaster.intersectObjects(venueMeshes, false);
+      if (hits.length > 0) {
+        const hit = hits[0];
+        addPoint({
+          x: hit.point.x,
+          y: hit.point.y,
+          z: hit.point.z,
+        });
+        return;
+      }
+    }
+
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const intersectPoint = new THREE.Vector3();
+    if (raycaster.ray.intersectPlane(groundPlane, intersectPoint)) {
+      addPoint({
+        x: intersectPoint.x,
+        y: 0,
+        z: intersectPoint.z,
+      });
     }
   };
 
@@ -878,6 +908,7 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
     renderer.domElement.addEventListener("pointermove", onPointerMove);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
     renderer.domElement.addEventListener("pointerleave", onPointerUp);
+    renderer.domElement.addEventListener("dblclick", onDoubleClick);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
 
@@ -914,6 +945,7 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
     renderer?.domElement.removeEventListener("pointermove", onPointerMove);
     renderer?.domElement.removeEventListener("pointerup", onPointerUp);
     renderer?.domElement.removeEventListener("pointerleave", onPointerUp);
+    renderer?.domElement.removeEventListener("dblclick", onDoubleClick);
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
 
@@ -968,12 +1000,14 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
     selectedPointId.value = null;
     selectedConnectionId.value = null;
     selectedPlaneId.value = null;
+    venueVisible.value = true;
   };
 
   return {
     isLoading,
     loadError,
     venueModelName,
+    venueVisible,
     pathPoints,
     connections,
     planes,
@@ -987,6 +1021,7 @@ export function usePathEditor(container: Ref<HTMLElement | null>) {
     dispose,
     importVenueModel,
     removeVenueModel,
+    setVenueVisible,
     addPoint,
     removePoint,
     addConnection,
