@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 場景 & 路徑編輯器 — AI Coding 分享</title>
+  <style>
+    :root {
+      --bg: #0e1018;
+      --surface: #161824;
+      --surface-2: #1f2233;
+      --text: #eef0f8;
+      --muted: #9aa3bf;
+      --accent: #4488ff;
+      --accent-2: #44ff88;
+      --warn: #ffaa44;
+      --border: rgba(255, 255, 255, 0.08);
+      --shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at 20% 20%, rgba(68, 136, 255, 0.12), transparent 28%),
+        radial-gradient(circle at 80% 80%, rgba(68, 255, 136, 0.08), transparent 24%),
+        var(--bg);
+    }
+
+    .deck {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: none;
+      padding: 56px 72px 88px;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .slide.active {
+      display: flex;
+      flex-direction: column;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      padding: 6px 12px;
+      border: 1px solid rgba(68, 136, 255, 0.35);
+      border-radius: 999px;
+      background: rgba(68, 136, 255, 0.12);
+      color: #9ec0ff;
+      font-size: 13px;
+      letter-spacing: 0.02em;
+    }
+
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      line-height: 1.25;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 4vw, 3.2rem);
+      font-weight: 700;
+      margin-top: 18px;
+    }
+
+    h2 {
+      font-size: clamp(1.6rem, 3vw, 2.4rem);
+      font-weight: 600;
+      margin-top: 16px;
+    }
+
+    .subtitle,
+    .lead {
+      margin-top: 14px;
+      max-width: 920px;
+      color: var(--muted);
+      font-size: clamp(1rem, 1.6vw, 1.2rem);
+      line-height: 1.7;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      margin-top: 28px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 28px;
+    }
+
+    .card {
+      padding: 20px 22px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.03);
+      box-shadow: var(--shadow);
+    }
+
+    .card h3 {
+      font-size: 1.05rem;
+      margin-bottom: 10px;
+      color: #fff;
+    }
+
+    .card p,
+    .card li {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.65;
+      font-size: 0.98rem;
+    }
+
+    .card ul,
+    .steps,
+    .checklist {
+      margin: 0;
+      padding-left: 1.2rem;
+    }
+
+    .card li + li,
+    .steps li + li,
+    .checklist li + li {
+      margin-top: 8px;
+    }
+
+    .highlight {
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .accent {
+      color: #9ec0ff;
+    }
+
+    .accent-2 {
+      color: #8dffb8;
+    }
+
+    .warn {
+      color: #ffd08a;
+    }
+
+    .route {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 0.92em;
+    }
+
+    .demo-box {
+      margin-top: 24px;
+      padding: 18px 20px;
+      border-left: 4px solid var(--accent);
+      border-radius: 0 14px 14px 0;
+      background: rgba(68, 136, 255, 0.08);
+    }
+
+    .demo-box h3 {
+      font-size: 1rem;
+      margin-bottom: 10px;
+      color: #cfe0ff;
+    }
+
+    .flow {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 24px;
+    }
+
+    .flow-item {
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.95rem;
+    }
+
+    .flow-arrow {
+      align-self: center;
+      color: var(--muted);
+    }
+
+    .four-points {
+      counter-reset: point;
+      list-style: none;
+      padding: 0;
+      margin: 24px 0 0;
+      display: grid;
+      gap: 14px;
+    }
+
+    .four-points li {
+      counter-increment: point;
+      padding: 16px 18px 16px 56px;
+      position: relative;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .four-points li::before {
+      content: counter(point);
+      position: absolute;
+      left: 16px;
+      top: 16px;
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: rgba(68, 136, 255, 0.18);
+      color: #9ec0ff;
+      font-weight: 700;
+    }
+
+    .footer-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 24px;
+      border-top: 1px solid var(--border);
+      background: rgba(10, 12, 18, 0.88);
+      backdrop-filter: blur(10px);
+      font-size: 13px;
+      color: var(--muted);
+      z-index: 20;
+    }
+
+    .progress {
+      flex: 1;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .progress > span {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.3s ease;
+    }
+
+    .nav-hint kbd {
+      display: inline-block;
+      min-width: 22px;
+      padding: 2px 6px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+      font-size: 12px;
+      text-align: center;
+    }
+
+    .title-slide {
+      justify-content: center;
+    }
+
+    .title-slide h1 {
+      max-width: 980px;
+    }
+
+    .mini-links a {
+      color: #9ec0ff;
+      text-decoration: none;
+    }
+
+    .mini-links a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 960px) {
+      .slide {
+        padding: 32px 24px 96px;
+      }
+
+      .grid-2,
+      .grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck" id="deck">
+    <!-- 1 -->
+    <section class="slide active title-slide">
+      <span class="badge">AI Coding 交流分享會</span>
+      <h1>3D 場景編輯器 & 路徑編輯器<br />功能展示</h1>
+      <p class="lead">
+        分享重點不是工具操作教學，而是：
+        <span class="highlight">我們如何用 AI 協作，把 Web 3D 編輯能力做出來，並讓設定可匯出、可還原、可重複使用。</span>
+      </p>
+    </section>
+
+    <!-- 2 -->
+    <section class="slide">
+      <span class="badge">心路歷程（從 AI 互動到成果）</span>
+      <h2>遇到問題 → AI 幫我拆小步驟 → 最後形成可編輯的 3D 工具鏈</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>起點：一個技術問題</h3>
+          <ul class="checklist">
+            <li>在網頁上渲染 GLB</li>
+            <li>尋求可行方向後，選用 <span class="highlight">Three.js</span></li>
+            <li>驗收：模型能在頁面正確顯示</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>第 1 次成果：拆解能力</h3>
+          <ul class="checklist">
+            <li>讓 AI 開發
+              <a class="route" href="http://localhost:5173/" target="_blank">src/views/index.vue</a>
+            </li>
+            <li>發現 GLB 可對應到每個可拆物件（scene graph 可分解）</li>
+            <li>驗收：能定位到物件節點並做顯示切換</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>第 2 次成果：共用拆解方法</h3>
+          <ul class="checklist">
+            <li>寫
+              <a class="route" href="http://localhost:5173/import" target="_blank">src/views/import.vue</a>
+            </li>
+            <li>把傳入 GLB 變成可拆解的資料（依組成物件展開/收合）</li>
+            <li>驗收：不同 GLB 也能套同一套拆解策略</li>
+          </ul>
+        </article>
+      </div>
+      <div class="grid-2" style="margin-top: 20px;">
+        <article class="card">
+          <h3>第 3 次成果：西洋棋（規則 + 對戰）</h3>
+          <ul class="checklist">
+            <li>嘗試
+              <a class="route" href="http://localhost:5173/chess" target="_blank">src/views/chess.vue</a>
+            </li>
+            <li>不只是移動棋子：加入走法規則與電腦對戰</li>
+            <li>驗收：棋子移動符合規則、對戰可進行</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>第 4 次成果：後台編輯器（可匯入/匯出擺放）</h3>
+          <ul class="checklist">
+            <li>有了平面空間概念後，思考 3D 空間擺放編輯</li>
+            <li>
+              <a class="route" href="http://localhost:5173/editor" target="_blank">src/views/editor.vue</a>：匯入/匯出達到編輯效果
+            </li>
+            <li>驗收：匯出 JSON 後可還原擺放</li>
+          </ul>
+        </article>
+      </div>
+      <article class="card" style="margin-top: 20px;">
+        <h3>第 5 次成果：路徑規劃延伸（Editor ↔ PathEditor 同座標系）</h3>
+        <ul class="checklist">
+          <li>
+            <a class="route" href="http://localhost:5173/path-editor" target="_blank">src/views/path-editor.vue</a>：將空間路徑規劃落到 3D
+          </li>
+          <li>目標：後台跟前台使用同樣的座標體系</li>
+          <li>驗收：匯出/匯入路徑 JSON 後可以正確對齊空間</li>
+        </ul>
+      </article>
+    </section>
+
+    <!-- 3 -->
+    <section class="slide">
+      <span class="badge">小步驟「方便驗收紀錄」</span>
+      <h2>每次跟 AI 協作都先定「DoD」，做到能驗證再進下一步</h2>
+      <div class="grid-3">
+        <article class="card">
+          <h3>Step A：可視化先站起來</h3>
+          <ul class="checklist">
+            <li>輸入 GLB → 成功渲染</li>
+            <li>驗收：相機/光照/尺寸合理</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Step B：可拆解、可切換</h3>
+          <ul class="checklist">
+            <li>把 GLB scene graph 轉成可管理結構</li>
+            <li>驗收：可展開/收合、節點可對應</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Step C：可操作、可測試</h3>
+          <ul class="checklist">
+            <li>加入互動與規則（例如棋子走法/對戰）</li>
+            <li>驗收：行為符合規則、可重複測</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Step D：可匯出/可還原</h3>
+          <ul class="checklist">
+            <li>把擺放與路徑變成 JSON 契約</li>
+            <li>驗收：匯出 → 匯入 還原一致</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Step E：座標體系一致</h3>
+          <ul class="checklist">
+            <li>確保後台編輯與前台使用同座標</li>
+            <li>驗收：路徑對齊空間、無偏移</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Step F：資源釋放與手感驗收</h3>
+          <ul class="checklist">
+            <li>dispose、事件、controls 清理</li>
+            <li>驗收：切頁不洩漏、操作手感可用</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section class="slide">
+      <span class="badge">AI 互動怎麼拆小步驟（可直接套用）</span>
+      <h2>Context → 小任務 Prompt → AI 產出 → 驗收 → 再往下拆</h2>
+      <div class="grid-2">
+        <article class="card">
+          <h3>你要告訴 AI 的 Context</h3>
+          <ul class="checklist">
+            <li>專案路徑/檔案：<span class="route">index.vue / import.vue / chess.vue / editor.vue / path-editor.vue</span></li>
+            <li>技術選擇：Three.js、GLB 可拆解、互動要可測</li>
+            <li>驗收條件：能顯示、能切換、能匯出/還原、座標一致</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>Prompt（小任務版本）</h3>
+          <ul class="checklist">
+            <li>「只做第一步：載入並渲染 GLB，回傳我需要驗收的檢查清單」</li>
+            <li>「只做第二步：把 scene graph 轉成 parts 結構（可展開/收合），並指出節點對應方式」</li>
+            <li>「只做第三步：把 parts 接到互動/規則（例如棋子可移動），並提供 debug 方法」</li>
+            <li>「只做第四步：加入匯出/匯入 JSON 契約，附版本與還原驗收」</li>
+          </ul>
+        </article>
+      </div>
+      <article class="card" style="margin-top: 20px;">
+        <h3>驗收紀錄要放在簡報裡的原因</h3>
+        <p>
+          因為這能把「AI 寫出東西」轉成「AI 產出了可驗證的結果」，並且讓下一次遇到類似問題時可以直接照著 Prompt/Step 重來。
+        </p>
+      </article>
+    </section>
+
+    <!-- 5 -->
+    <section class="slide">
+      <span class="badge">Takeaway</span>
+      <h2>把成果「講清楚」讓別人可以複製（不是比誰用 AI 多）</h2>
+      <ul class="four-points">
+        <li><span class="highlight">以「可驗收 Step」驅動 AI</span><br />先做到能顯示/能切換/能操作，再進下一步，避免一次大重構。</li>
+        <li><span class="highlight">把中間產出變成可交接契約</span><br />例如 parts 結構、匯出/匯入 JSON，確保行為可還原。</li>
+        <li><span class="highlight">用應用案例驗證泛用性</span><br />先做棋局規則，再回推編輯器與路徑規劃的互動需求。</li>
+        <li><span class="highlight">互動手感與邊界永遠要人工驗證</span><br />raycast 命中、controls 衝突、dispose 清理與座標一致性都需要實機檢查。</li>
+      </ul>
+    </section>
+
+    <!-- 7 -->
+    <section class="slide title-slide">
+      <span class="badge">Q & A</span>
+      <h2>謝謝 — 歡迎提問</h2>
+      <p class="lead">
+        核心精神：不是比誰用 AI 多，而是
+        <span class="highlight">AI 是否真正提升開發效率與程式品質</span>，
+        並把方法整理成團隊可複製的經驗。
+      </p>
+      <div class="flow" style="margin-top: 28px;">
+        <span class="flow-item"><a href="http://localhost:5173/editor" target="_blank">/editor</a></span>
+        <span class="flow-item"><a href="http://localhost:5173/path-editor" target="_blank">/path-editor</a></span>
+        <span class="flow-item">presentation-3d-editors.html</span>
+      </div>
+      <p class="lead mini-links" style="margin-top: 18px;">
+        簡報操作：<kbd style="padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.08);">←</kbd>
+        <kbd style="padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.08);">→</kbd>
+        或 <kbd style="padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.08);">Space</kbd> 換頁
+      </p>
+    </section>
+  </div>
+
+  <footer class="footer-bar">
+    <div class="nav-hint">
+      <kbd>←</kbd> <kbd>→</kbd> 或 <kbd>Space</kbd> 換頁
+    </div>
+    <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+    <div id="slideCounter">1 / 15</div>
+  </footer>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const progressBar = document.getElementById("progressBar");
+    const slideCounter = document.getElementById("slideCounter");
+    let index = 0;
+
+    function render() {
+      slides.forEach((slide, i) => {
+        slide.classList.toggle("active", i === index);
+      });
+      progressBar.style.width = `${((index + 1) / slides.length) * 100}%`;
+      slideCounter.textContent = `${index + 1} / ${slides.length}`;
+    }
+
+    function next() {
+      if (index < slides.length - 1) {
+        index += 1;
+        render();
+      }
+    }
+
+    function prev() {
+      if (index > 0) {
+        index -= 1;
+        render();
+      }
+    }
+
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === " ") {
+        event.preventDefault();
+        next();
+      } else if (event.key === "ArrowLeft" || event.key === "PageUp") {
+        event.preventDefault();
+        prev();
+      } else if (event.key === "Home") {
+        index = 0;
+        render();
+      } else if (event.key === "End") {
+        index = slides.length - 1;
+        render();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
