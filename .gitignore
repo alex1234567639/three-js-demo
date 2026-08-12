@@ -27,5 +27,4 @@ dist-ssr
 # Large public models
 public/models/factory/
 public/models/nmh_360/
-public/models/office/
 
