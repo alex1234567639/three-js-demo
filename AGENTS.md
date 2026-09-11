@@ -40,6 +40,7 @@ public/models/    # 靜態 GLB 等資源
 | `/path-editor` | `views/path-editor.vue` | `PathEditor` + `usePathEditor`（路徑點、連線、樓層平面）                           |
 | `/factory`     | `views/factory.vue`     | 場景內邏輯較集中（第一人稱、儀器點選）；資料 `config/factoryInstrumentInfo`        |
 | `/museum`      | `views/museum.vue`      | 大型單檔場景（導覽 FPS、小地圖、展品、槍戰／殭屍模式等）                           |
+| `/cesium-indoor` | `views/cesium-indoor.vue` | Cesium 點建物 → 同頁切換 Three 室內（`useCesiumCampusMap` / `useIndoorFirstPerson`） |
 | `/ply-model`       | `views/ply-model.vue`       | `usePlyViewer` 載入 PLY 點雲 |
 | `/splat-home-scan` | `views/splat-home-scan.vue` | SuperSplat iframe：`merged_metric_viewer.sog` + `nav_collision_viewer.glb`（`collision=`） |
 | `/splat-z1`        | `views/splat-z1.vue`        | `useSplatViewer`（Three.js + Spark）載入 `z1_metric.splat` |

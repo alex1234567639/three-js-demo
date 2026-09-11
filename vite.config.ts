@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import { fileURLToPath, URL } from "node:url";
 import vue from "@vitejs/plugin-vue";
+import cesium from "vite-plugin-cesium";
 import AutoImport from "unplugin-auto-import/vite";
 import Components from "unplugin-vue-components/vite";
 
@@ -16,6 +17,7 @@ export default defineConfig({
   },
   plugins: [
     vue(),
+    cesium(),
     /**
      * unplugin-auto-import Setting
      * https://github.com/antfu/unplugin-auto-import

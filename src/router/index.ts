@@ -42,6 +42,11 @@ const routes: Array<RouteRecordRaw> = [
     component: () => import("../views/museum.vue"),
   },
   {
+    path: "/cesium-indoor",
+    name: "CesiumIndoor",
+    component: () => import("../views/cesium-indoor.vue"),
+  },
+  {
     path: "/ply-model",
     name: "PlyModel",
     component: () => import("../views/ply-model.vue"),
